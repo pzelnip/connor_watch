@@ -38,13 +38,21 @@ jobs:
       - uses: actions/deploy-pages@v4
         id: deployment
 
-      - name: Notify Slack on failure
-        if: failure()
+      - name: Notify Slack on success or failure
+        if: success() || failure()
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STATUS: ${{ job.status }}
         run: |
+          if [ "$STATUS" = "success" ]; then
+            ICON=":white_check_mark:"
+            RESULT="succeeded"
+          else
+            ICON=":x:"
+            RESULT="failed"
+          fi
           PAYLOAD=$(jq -n \
-            --arg text ":x: Deploy failed for ${GITHUB_REPOSITORY} (${GITHUB_SHA:0:7}) — <${RUN_URL}|view run>" \
+            --arg text "${ICON} Deploy ${RESULT} for ${GITHUB_REPOSITORY} (${GITHUB_SHA:0:7}) — <${RUN_URL}|view run>" \
             '{ text: $text }')
           curl -fsS -X POST -H 'Content-type: application/json' --data "$PAYLOAD" "$SLACK_WEBHOOK_URL"
