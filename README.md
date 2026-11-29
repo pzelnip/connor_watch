@@ -33,6 +33,9 @@ Every push to `main` deploys `docs/` to GitHub Pages via
 replaces the `__GIT_SHA__` placeholder in the page footer with a link to the
 deployed commit.
 
+If the `SLACK_WEBHOOK_URL` repository secret is set, a failed deploy posts an
+alert to that Slack channel.
+
 ## Updating the data
 
 After each game, refresh `docs/games.json` from the public NHL API, then commit
