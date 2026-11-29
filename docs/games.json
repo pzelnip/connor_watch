@@ -432,7 +432,16 @@
             "start": "2026-11-29T03:00:00Z",
             "oppon": "SEA",
             "home": false,
-            "played": false
+            "played": true,
+            "edm_score": 3,
+            "opp_score": 2,
+            "ot": "OT",
+            "g": 1,
+            "a": 1,
+            "sog": 2,
+            "+/-": 3,
+            "toi": "26:38",
+            "ppp": 0
         },
         {
             "date": "2026-12-01",
