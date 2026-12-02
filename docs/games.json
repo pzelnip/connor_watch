@@ -448,7 +448,16 @@
             "start": "2026-12-02T01:00:00Z",
             "oppon": "BUF",
             "home": true,
-            "played": false
+            "played": true,
+            "edm_score": 3,
+            "opp_score": 2,
+            "ot": "SO",
+            "g": 1,
+            "a": 1,
+            "sog": 2,
+            "+/-": 0,
+            "toi": "25:07",
+            "tentative": true
         },
         {
             "date": "2026-12-03",
