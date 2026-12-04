@@ -464,7 +464,15 @@
             "start": "2026-12-04T01:00:00Z",
             "oppon": "WSH",
             "home": true,
-            "played": false
+            "played": true,
+            "edm_score": 4,
+            "opp_score": 2,
+            "g": 1,
+            "a": 2,
+            "sog": 5,
+            "+/-": 4,
+            "toi": "23:25",
+            "tentative": true
         },
         {
             "date": "2026-12-06",
