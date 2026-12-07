@@ -479,7 +479,15 @@
             "start": "2026-12-07T00:00:00Z",
             "oppon": "CHI",
             "home": false,
-            "played": false
+            "played": true,
+            "edm_score": 4,
+            "opp_score": 2,
+            "g": 0,
+            "a": 2,
+            "sog": 4,
+            "+/-": 2,
+            "toi": "23:37",
+            "ppp": 0
         },
         {
             "date": "2026-12-08",
