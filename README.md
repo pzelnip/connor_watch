@@ -11,6 +11,7 @@ The page shows:
 - Projected goals, assists and points over the 84-game season
 - Current and best point streaks
 - The Oilers' next game
+- His actual point total at the halfway mark (game 42), once it's reached
 - A chart of the projection after each game
 - Where the projection ranks among the best single seasons in NHL history
 - A game-by-game log
