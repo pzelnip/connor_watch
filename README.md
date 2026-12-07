@@ -32,7 +32,11 @@ This serves `docs/` at <http://localhost:9297> and opens it in your browser.
 Every push to `main` deploys `docs/` to GitHub Pages via
 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). The workflow
 replaces the `__GIT_SHA__` placeholder in the page footer with a link to the
-deployed commit.
+deployed commit, then runs `prerender.py`. That writes the current projection
+from `games.json` into the page's hero and its description and Open Graph tags,
+so the number shows before the script runs and link previews (Slack, iMessage,
+social) say what he's on pace for. The page's script still recomputes it on
+load.
 
 If the `SLACK_WEBHOOK_URL` repository secret is set, both successful and failed
 deploys post a notification to that Slack channel.
@@ -67,6 +71,7 @@ access to the repo:
 | `docs/logos/`                  | Team logos (light and dark variants)          |
 | `scrape.py`                    | Fetches the data from the NHL API             |
 | `update.sh`                    | Scrapes, then commits and pushes any changes  |
+| `prerender.py`                 | Bakes the projection into the page at deploy  |
 | `dev_server.sh`                | Serves the site locally                       |
 | `.github/workflows/deploy.yml` | Deploys `docs/` to GitHub Pages               |
 

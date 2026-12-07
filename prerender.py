@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Bake the current projection into docs/index.html at deploy time.
+
+The page computes everything in JavaScript after fetching games.json, so on
+first paint the hero shows a dash and link previews (Slack, iMessage, social)
+only see a generic description. This fills in the hero number, the line under
+it, and the Open Graph / description tags from games.json. The page's script
+still recomputes and overwrites the hero on load, so it stays authoritative;
+this only seeds the first paint and the link preview.
+
+Uses the same formula as project() in index.html: points so far plus his
+per-game rate over every remaining scheduled game.
+
+Usage: python3 prerender.py [--html docs/index.html] [--games docs/games.json]
+"""
+import argparse
+import html
+import json
+import math
+import os
+import re
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def js_round(x):
+    """Math.round: halves round up (Python's round() rounds half to even)."""
+    return math.floor(x + 0.5)
+
+
+def summarize(games):
+    completed = [g for g in games if "edm_score" in g]
+    played = [g for g in completed if g.get("played")]
+    gp = len(played)
+    if not gp:
+        return None
+    points = sum(g["g"] + g["a"] for g in played)
+    remaining = len(games) - len(completed)
+    projected = js_round(points + points / gp * remaining)
+    return {"points": points, "gp": gp, "remaining": remaining,
+            "total": len(games), "projected": projected}
+
+
+def plural(n, word):
+    return word if n == 1 else word + "s"
+
+
+def render(page, s):
+    """Return page with the hero and meta tags filled in from summary s."""
+    proj = s["projected"]
+    note = (f'{s["points"]} {plural(s["points"], "point")} in {s["gp"]} '
+            f'{plural(s["gp"], "game")} played · {s["remaining"]} of {s["total"]} games remaining')
+    desc = (f"Connor McDavid is on pace for {proj} points this season "
+            f"({s['points']} in {s['gp']} games). Can he reach 200?")
+
+    def sub(pattern, repl, text):
+        out, n = re.subn(pattern, lambda m: repl(m), text, count=1)
+        if n != 1:
+            raise SystemExit(f"prerender: pattern not found: {pattern}")
+        return out
+
+    page = sub(r'(<div class="big" id="proj-points">)[^<]*(</div>)',
+               lambda m: f"{m[1]}{proj}{m[2]}", page)
+    page = sub(r'(<div class="sb-sub" id="hero-note">)[^<]*(</div>)',
+               lambda m: f"{m[1]}{html.escape(note)}{m[2]}", page)
+    for attr, value in (('name="description"', desc),
+                        ('property="og:description"', desc),
+                        ('property="og:title"', f"Connor Watch: on pace for {proj} points")):
+        page = sub(rf'(<meta {re.escape(attr)} content=")[^"]*(")',
+                   lambda m, v=value: f"{m[1]}{html.escape(v, quote=True)}{m[2]}", page)
+    return page
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--html", default=os.path.join(HERE, "docs", "index.html"))
+    ap.add_argument("--games", default=os.path.join(HERE, "docs", "games.json"))
+    args = ap.parse_args()
+
+    with open(args.games) as f:
+        s = summarize(json.load(f)["games"])
+    if s is None:
+        print("prerender: no games played yet; leaving the page as is")
+        return
+    with open(args.html) as f:
+        page = f.read()
+    with open(args.html, "w") as f:
+        f.write(render(page, s))
+    print(f"prerender: projected {s['projected']} ({s['points']} pts in {s['gp']} GP)")
+
+
+if __name__ == "__main__":
+    main()
