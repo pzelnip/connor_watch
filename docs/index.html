@@ -127,7 +127,7 @@
   /* ---------- Halfway mark ---------- */
   .halfway {
     display: grid; grid-template-columns: auto 1fr; gap: 6px 32px; align-items: center;
-    margin-top: 12px; box-shadow: inset 3px 0 0 var(--orange);
+    margin-top: 12px;
   }
   .halfway[hidden] { display: none; }
   @media (max-width: 560px) { .halfway { grid-template-columns: 1fr; } }
@@ -266,6 +266,7 @@
   .gl-top { display: flex; align-items: center; gap: 14px; }
   .gl-top img { display: block; width: 66px; height: 44px; }
   .gl-opp { font-size: 1.15rem; font-weight: 700; }
+  .gl-opp .badge { margin-left: 10px; }
   .gl-meta { color: var(--muted); font-size: .88rem; }
   .gl-result {
     margin-left: auto; white-space: nowrap;
@@ -999,8 +1000,8 @@
         <div class="gl-top">
           ${logoPicture(g.opponent_abbrev, g.opponent_full)}
           <div>
-            <div class="gl-opp">${g.home_game ? "vs" : "@"} ${g.opponent_full}</div>
-            <div class="gl-meta">Game ${g.game_num} · ${fmtDate(g.date, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} · ${g.home_game ? "Home" : "Road"}${g.game_num === HALFWAY ? '<span class="badge">Halfway</span>' : ""}</div>
+            <div class="gl-opp">${g.home_game ? "vs" : "@"} ${g.opponent_full}${g.game_num === HALFWAY ? '<span class="badge">Halfway point</span>' : ""}</div>
+            <div class="gl-meta">Game ${g.game_num} · ${fmtDate(g.date, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} · ${g.home_game ? "Home" : "Road"}</div>
           </div>
           ${result}
         </div>
