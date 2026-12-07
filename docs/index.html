@@ -296,6 +296,28 @@
   .gl-extra b { color: var(--text); font-variant-numeric: tabular-nums; }
   .gl-dnp { margin-top: 16px; padding: 14px; border-radius: 8px; background: var(--blue-deep); color: var(--muted); text-align: center; font-weight: 600; }
 
+  /* ---------- Season strip ---------- */
+  .strip {
+    display: grid; grid-template-columns: repeat(var(--n, 84), 1fr); gap: 2px;
+    margin-bottom: 8px;
+  }
+  .strip button {
+    padding: 0; border: 0; border-radius: 2px; height: 26px; cursor: pointer;
+    background: var(--blue-light); position: relative;
+  }
+  .strip button[data-p="1"] { background: #8a3a1c; }
+  .strip button[data-p="2"] { background: #c94210; }
+  .strip button[data-p="3"] { background: var(--orange); }
+  .strip button[data-p="4"] { background: #ffb07a; }
+  .strip button.dnp { background: repeating-linear-gradient(135deg, var(--blue-light) 0 2px, transparent 2px 5px); }
+  .strip button.upcoming { background: none; box-shadow: inset 0 0 0 1px var(--border); cursor: default; }
+  .strip button.half { margin-left: 3px; }
+  .strip button[aria-current="true"] { outline: 2px solid var(--white); outline-offset: 1px; z-index: 1; }
+  .strip button:hover:not(.upcoming) { filter: brightness(1.25); }
+  @media (max-width: 560px) { .strip { gap: 1px; } .strip button { height: 20px; border-radius: 1px; } }
+  .strip-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ice-faint); font-size: .78rem; margin: 0 0 12px; }
+  .strip-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
   /* ---------- Misc ---------- */
   .legend { color: var(--ice-faint); font-size: .85rem; margin: 8px 0 0; }
   .error { color: var(--loss); }
@@ -378,6 +400,16 @@
         <button type="button" id="gl-next" aria-label="Next game">›</button>
       </div>
     </div>
+    <div class="strip" id="strip" role="group" aria-label="Every game this season, coloured by points"></div>
+    <p class="strip-legend">
+      <span><i style="background:var(--blue-light)"></i>0 pts</span>
+      <span><i style="background:#8a3a1c"></i>1</span>
+      <span><i style="background:#c94210"></i>2</span>
+      <span><i style="background:var(--orange)"></i>3</span>
+      <span><i style="background:#ffb07a"></i>4+</span>
+      <span><i style="background:repeating-linear-gradient(135deg,var(--blue-light) 0 2px,transparent 2px 5px)"></i>Didn't play</span>
+      <span><i style="box-shadow:inset 0 0 0 1px var(--border)"></i>Upcoming</span>
+    </p>
     <div class="card" id="gl-body"></div>
   </section>
 
@@ -950,6 +982,24 @@
       return `<option value="${idx}">Game ${g.game_num} · ${fmtDate(g.date, { month: "short", day: "numeric" })} ${at} ${g.opponent_abbrev} · ${pts}</option>`;
     }).join("");
 
+    // Season strip: one cell per scheduled game, coloured by points. Completed
+    // games are buttons that open that game below; a small gap marks halfway.
+    const strip = document.getElementById("strip");
+    strip.style.setProperty("--n", allGames.length);
+    strip.innerHTML = allGames.map((g, i) => {
+      const cls = [!g.completed ? "upcoming" : !g.played ? "dnp" : "", g.game_num === HALFWAY + 1 ? "half" : ""].join(" ").trim();
+      const pts = g.played ? g.goals + g.assists : null;
+      const result = !g.completed ? "upcoming" : g.played ? `${pts} ${plural(pts, "point")}` : "did not play";
+      const label = `Game ${g.game_num}, ${fmtDate(g.date, { month: "short", day: "numeric" })} ` +
+        `${g.home_game ? "vs" : "@"} ${g.opponent_abbrev}, ${result}`;
+      return `<button type="button" class="${cls}"${pts !== null ? ` data-p="${Math.min(pts, 4)}"` : ""}` +
+        `${g.completed ? ` data-idx="${i}"` : " disabled"} title="${label}" aria-label="${label}"></button>`;
+    }).join("");
+    strip.addEventListener("click", e => {
+      const b = e.target.closest("button[data-idx]");
+      if (b) show(Number(b.dataset.idx));
+    });
+
     // Crossfade between games: old content fades/slides out, new content
     // fades/slides in from the direction of travel; the card eases to its new height.
     let lastIdx = null;
@@ -985,6 +1035,8 @@
       const dir = lastIdx === null ? 0 : Math.sign(idx - lastIdx);
       lastIdx = idx;
       select.value = String(idx);
+      strip.querySelector('[aria-current="true"]')?.removeAttribute("aria-current");
+      strip.querySelector(`[data-idx="${idx}"]`)?.setAttribute("aria-current", "true");
       prev.disabled = idx === 0;
       next.disabled = idx === completed.length - 1;
 

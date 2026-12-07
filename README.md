@@ -14,7 +14,7 @@ The page shows:
 - His actual point total at the halfway mark (game 42), once it's reached
 - A chart of the projection after each game
 - Where the projection ranks among the best single seasons in NHL history
-- A game-by-game log
+- A game-by-game log, with a strip of every game coloured by points
 
 ## Running it locally
 
