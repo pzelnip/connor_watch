@@ -44,15 +44,24 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           STATUS: ${{ job.status }}
+          SITE_URL: https://pzelnip.github.io/connor_watch/
+          # Slack member ID (e.g. U0123ABCD) so webhook messages trigger a real @-mention
+          SLACK_USER_ID: ${{ vars.SLACK_USER_ID }}
         run: |
+          MENTION=""
           if [ "$STATUS" = "success" ]; then
             ICON=":white_check_mark:"
             RESULT="succeeded"
           else
             ICON=":x:"
             RESULT="failed"
+            if [ -n "$SLACK_USER_ID" ]; then
+              MENTION="<@${SLACK_USER_ID}> "
+            else
+              MENTION="@pzelnip "
+            fi
           fi
           PAYLOAD=$(jq -n \
-            --arg text "${ICON} Deploy ${RESULT} for ${GITHUB_REPOSITORY} (${GITHUB_SHA:0:7}) — <${RUN_URL}|view run>" \
+            --arg text "${MENTION}${ICON} Deploy ${RESULT} for ${GITHUB_REPOSITORY} (${GITHUB_SHA:0:7}) — <${RUN_URL}|view run> · <${SITE_URL}|live site>" \
             '{ text: $text }')
           curl -fsS -X POST -H 'Content-type: application/json' --data "$PAYLOAD" "$SLACK_WEBHOOK_URL"
