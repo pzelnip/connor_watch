@@ -565,8 +565,9 @@
 
 <!-- deploy.yml stamps the version below with the commit's short SHA, so each
      deploy fetches a fresh core.js rather than a cached one from an older one. -->
-<script src="core.js?v=__BUILD__"></script>
+<script src="core.js?v=__BUILD__" defer></script>
 <script>
+document.addEventListener("DOMContentLoaded", () => {
   // core.js holds the page's shared functions. Without it nothing below can
   // run, so say so where the hero note goes instead of failing silently.
   if (typeof Core === "undefined") {
@@ -1395,6 +1396,7 @@
   if (!sha.querySelector("a")) sha.remove();
 
   main();
+});
 </script>
 </body>
 </html>

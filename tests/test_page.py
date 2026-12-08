@@ -8,7 +8,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INDEX_HTML = os.path.join(ROOT, "docs", "index.html")
 DEPLOY_YML = os.path.join(ROOT, ".github", "workflows", "deploy.yml")
 BUILD_SH = os.path.join(ROOT, "scripts", "build.sh")
-CORE_TAG = '<script src="core.js?v=__BUILD__"></script>'
+CORE_TAG = '<script src="core.js?v=__BUILD__" defer></script>'
 FONTS_DIR = os.path.join(ROOT, "docs", "fonts")
 SOURCES_MD = os.path.join(FONTS_DIR, "SOURCES.md")
 # (family, weight) -> file, for every face the CSS uses.
@@ -143,6 +143,21 @@ class CoreScriptTest(unittest.TestCase):
                 self.assertTrue(0 <= pos < unpack, f"{text!r} isn't before '= Core;'")
         # The message goes in the hero note, so it must exist by then.
         self.assertLess(self.page.index('id="hero-note"'), inline.start())
+
+    def test_inline_script_waits_for_deferred_core_js(self):
+        # core.js is deferred so it doesn't block rendering, and deferred
+        # scripts only run just before DOMContentLoaded. So the inline script
+        # must do nothing before then: its first statement registers the
+        # handler, and everything else (the Core check included) is inside it.
+        inline = re.search(r"<script>(.*?)</script>", self.page, re.S)
+        self.assertIsNotNone(inline, "no inline <script> found")
+        script = inline.group(1).strip()
+        opener = 'document.addEventListener("DOMContentLoaded", () => {'
+        self.assertTrue(script.startswith(opener),
+                        "inline script's first statement isn't the DOMContentLoaded handler")
+        self.assertTrue(script.endswith("main();\n});"),
+                        "the handler doesn't close right after main();")
+        self.assertLess(script.index(opener), script.index('typeof Core === "undefined"'))
 
 
 class DeployTest(unittest.TestCase):
