@@ -206,6 +206,10 @@
   .goal-caption .sw.ghost { opacity: .32; }
   .sb-chase { margin: 12px 0 0; color: var(--muted); font-size: .86rem; text-wrap: balance; }
   .sb-chase b { color: var(--text); font-variant-numeric: tabular-nums; }
+  /* main() fills this in after games.json loads. Hold room for the longest
+     chaseText(): two lines, or three on the narrowest phones. */
+  .sb-chase { min-height: 3em; }
+  @media (max-width: 349px) { .sb-chase { min-height: 4.5em; } }
 
   /* ---------- Cards ---------- */
   .card {
@@ -222,6 +226,11 @@
   }
   /* Number, unit and badge share a text baseline so the pill lines up with "games". */
   .grid-2 .proj { display: flex; align-items: baseline; }
+  /* The streak cards have one or two rows, and a row's text can wrap where
+     two cards share a narrow row. Reserve the most they need, so the
+     placeholders in index.html are as tall as the real cards. */
+  .grid-2 dl { min-height: calc(3em + 2px); }
+  @media (min-width: 561px) and (max-width: 639px) { .grid-2 dl { min-height: calc(4.5em + 2px); } }
   .card .proj .badge { font-family: var(--font-body); line-height: 1.5; margin-left: 10px; }
   .card h2 {
     margin: 0; font-family: var(--font-cond); font-weight: 700; font-size: .85rem;
@@ -247,11 +256,22 @@
     border-top: 1px solid var(--border); color: var(--muted); font-size: .88rem;
   }
   .halfway .hw-note b { color: var(--text); font-variant-numeric: tabular-nums; }
+  /* The note is one line ("The second half starts...") or a longer one that
+     wraps on narrow screens; reserve the longer one (11px: padding and border). */
+  @media (max-width: 639px) { .halfway .hw-note { min-height: calc(3em + 11px); } }
+  @media (max-width: 339px) { .halfway .hw-note { min-height: calc(4.5em + 11px); } }
   .badge.behind { background: var(--blue-light); }
 
   .next-game { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
   .next-game[hidden] { display: none; }
-  .next-game img { display: block; width: 54px; height: 36px; }
+  /* index.html shows a placeholder card until renderNextGame() fills it in.
+     On phones a long team name and the date line can wrap, so reserve the
+     tallest the card gets at each width (34px is padding plus border). */
+  @media (max-width: 439px) { .next-game { min-height: calc(34px + 5.85rem); } }
+  @media (max-width: 409px) { .next-game { min-height: calc(34px + 7.15rem); } }
+  @media (max-width: 364px) { .next-game { min-height: calc(34px + 10rem); } }
+  @media (max-width: 334px) { .next-game { min-height: calc(34px + 13rem); } }
+  .next-game img, .next-game .ng-logo { display: block; flex: none; width: 54px; height: 36px; }
   .ng-label {
     font-family: var(--font-cond); font-weight: 700; font-size: .8rem;
     letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
@@ -487,13 +507,40 @@
     </div>
   </section>
 
-  <section class="grid" id="cards"></section>
+  <!-- Placeholders: these cards hold their final size until main() fills
+       them in, so the content below doesn't jump when games.json arrives.
+       Labels must match what the script writes (tests/test_page.py checks). -->
+  <section class="grid" id="cards">
+    <div class="card"><h2>Goals</h2><div class="proj">–</div><dl><dt>So far</dt><dd>–</dd><dt>Per game</dt><dd>–</dd></dl></div>
+    <div class="card"><h2>Assists</h2><div class="proj">–</div><dl><dt>So far</dt><dd>–</dd><dt>Per game</dt><dd>–</dd></dl></div>
+    <div class="card"><h2>Points</h2><div class="proj">–</div><dl><dt>So far</dt><dd>–</dd><dt>Per game</dt><dd>–</dd></dl></div>
+  </section>
 
-  <section class="grid grid-2" id="streaks"></section>
+  <section class="grid grid-2" id="streaks">
+    <div class="card"><h2>Current point streak</h2><div class="proj">–</div><dl><dt>Started</dt><dd>–</dd><dt>Points in streak</dt><dd>–</dd></dl></div>
+    <div class="card"><h2>Best streak this season</h2><div class="proj">–</div><dl><dt>Games</dt><dd>–</dd><dt>Points in streak</dt><dd>–</dd></dl></div>
+  </section>
 
-  <section class="card halfway" id="halfway" hidden></section>
+  <!-- prerender.py removes `hidden` once game 42 is in the books. -->
+  <section class="card halfway" id="halfway" hidden>
+    <div>
+      <h2>At the halfway mark</h2>
+      <div class="proj">–</div>
+      <div class="hw-when">After game 42</div>
+    </div>
+    <dl><dt>Goals / assists</dt><dd>–</dd><dt>Per game</dt><dd>–</dd><dt>Projection at the time</dt><dd>–</dd></dl>
+    <p class="hw-note">–</p>
+  </section>
 
-  <section class="card next-game" id="next-game" hidden></section>
+  <!-- Never prerendered: "Today"/"Tomorrow" depend on the viewer's time zone. -->
+  <section class="card next-game" id="next-game">
+    <span class="ng-logo"></span>
+    <div>
+      <div class="ng-label">Next game</div>
+      <div class="ng-opp">–</div>
+      <div class="gl-meta">–</div>
+    </div>
+  </section>
 
   <section class="pace">
     <div class="history-head">
@@ -801,6 +848,16 @@
       }
     }
     return { current: run, best };
+  }
+
+  // index.html holds placeholder cards until main() fills them in. When there
+  // is nothing to fill them with (games.json didn't load, or the season hasn't
+  // started), clear them rather than leave dashes on the page.
+  function clearPlaceholders() {
+    document.getElementById("cards").replaceChildren();
+    document.getElementById("streaks").replaceChildren();
+    document.getElementById("halfway").hidden = true;
+    document.getElementById("next-game").hidden = true;
   }
 
   function renderStreaks(completed) {
@@ -1295,14 +1352,16 @@
     } catch (e) {
       document.getElementById("hero-note").innerHTML =
         '<span class="error">Couldn\'t load games.json. Serve this folder over HTTP (e.g. <code>python3 -m http.server</code>).</span>';
+      clearPlaceholders();
       return;
     }
-    if (!games.length) return;
+    if (!games.length) { clearPlaceholders(); return; }
     enrichGames(games);
 
     const completed = games.filter(g => g.completed);
     if (!completed.length) {
       document.getElementById("hero-note").textContent = "The season hasn't started yet.";
+      clearPlaceholders();
       return;
     }
     const played = completed.filter(g => g.played);

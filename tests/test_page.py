@@ -159,6 +159,100 @@ class DeployTest(unittest.TestCase):
         self.assertRegex(read(DEPLOY_YML), r"run: scripts/build\.sh docs\b")
 
 
+def section(page, id_):
+    """The inner HTML of the page's <section id="id_">."""
+    m = re.search(rf'<section\b[^>]*\bid="{id_}"[^>]*>(.*?)</section>', page, re.S)
+    if not m:
+        raise AssertionError(f'no <section id="{id_}"> in the page')
+    return m.group(1)
+
+
+def function_source(page, name):
+    """The source of a top-level function in the inline script."""
+    m = re.search(rf"\n  (?:async )?function {name}\(.*?\n  \}}\n", page, re.S)
+    if not m:
+        raise AssertionError(f"no function {name}() in the page")
+    return m.group(0)
+
+
+def tags(html_text, tag):
+    return re.findall(rf"<{tag}>(.*?)</{tag}>", html_text)
+
+
+class PlaceholderTest(unittest.TestCase):
+    """index.html holds placeholder cards where the script later writes the
+    real ones, so the page doesn't shift when games.json loads. The labels
+    must be the ones the script writes, or the placeholder is a different
+    size and the text visibly changes."""
+
+    def setUp(self):
+        self.page = read(INDEX_HTML)
+
+    def test_values_are_dashes(self):
+        for id_ in ("cards", "streaks", "halfway"):
+            with self.subTest(id=id_):
+                values = tags(section(self.page, id_), "dd")
+                self.assertTrue(values)
+                self.assertEqual(set(values), {"–"})
+
+    def test_cards(self):
+        html_text = section(self.page, "cards")
+        titles = re.findall(r'card\("(\w+)", ', function_source(self.page, "main"))
+        self.assertEqual(tags(html_text, "h2"), titles)
+        self.assertEqual(titles, ["Goals", "Assists", "Points"])
+        script_dts = tags(function_source(self.page, "card"), "dt")
+        self.assertEqual(tags(html_text, "dt"), script_dts * len(titles))
+
+    def test_streaks(self):
+        html_text = section(self.page, "streaks")
+        script = function_source(self.page, "renderStreaks")
+        self.assertEqual(tags(html_text, "h2"), tags(script, "h2"))
+        # The placeholders show the usual case: a streak in each card.
+        current, best = re.findall(r'<div class="card">(.*?)</div>\n', html_text)
+        self.assertEqual(tags(current, "dt"), ["Started", "Points in streak"])
+        self.assertEqual(tags(best, "dt"), ["Games", "Points in streak"])
+        for label in tags(html_text, "dt"):
+            with self.subTest(label=label):
+                self.assertIn(f"<dt>{label}</dt>", script)
+
+    def test_halfway(self):
+        html_text = section(self.page, "halfway")
+        script = function_source(self.page, "renderHalfway")
+        self.assertEqual(tags(html_text, "h2"), tags(script, "h2"))
+        self.assertEqual(tags(html_text, "dt"), tags(script, "dt"))
+        self.assertIn('<div class="hw-when">After game 42</div>', html_text)
+        self.assertIn('<div class="hw-when">After game ${HALFWAY} · ', script)
+        self.assertIn("const SEASON_GAMES = 84;", self.page)
+        self.assertIn("const HALFWAY = SEASON_GAMES / 2;", self.page)
+        self.assertIn('<p class="hw-note">', html_text)
+        self.assertIn('<p class="hw-note">', script)
+
+    def test_halfway_hidden_until_prerender_shows_it(self):
+        # prerender.py removes `hidden` from game 42 on; see test_prerender.py.
+        self.assertIn('<section class="card halfway" id="halfway" hidden>', self.page)
+
+    def test_next_game(self):
+        # Shown from the start (not `hidden`), never prerendered.
+        self.assertIn('<section class="card next-game" id="next-game">', self.page)
+        html_text = section(self.page, "next-game")
+        script = function_source(self.page, "renderNextGame")
+        self.assertIn('<div class="ng-label">Next game</div>', html_text)
+        self.assertIn('<div class="ng-label">Next game · Game ${g.game_num}</div>', script)
+        for cls in ("ng-opp", "gl-meta"):
+            with self.subTest(cls=cls):
+                self.assertIn(f'<div class="{cls}">–</div>', html_text)
+                self.assertIn(f'<div class="{cls}">', script)
+
+    def test_cleared_when_there_is_no_data(self):
+        # main() stops early if games.json fails or the season hasn't
+        # started; the placeholders mustn't stay on the page then.
+        main = function_source(self.page, "main")
+        before_cards = main[:main.index('getElementById("cards").innerHTML')]
+        self.assertEqual(before_cards.count("return;"), 3)
+        self.assertEqual(before_cards.count("clearPlaceholders(); return;")
+                         + before_cards.count("clearPlaceholders();\n      return;"), 3)
+
+
 class UnicodeRangeParseTest(unittest.TestCase):
     def test_single_points_and_ranges(self):
         self.assertEqual(parse_unicode_range("U+0000-00FF, U+0131,U+2000-206F"),
