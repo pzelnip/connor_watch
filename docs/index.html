@@ -508,7 +508,7 @@
 <script src="core.js?v=__BUILD__"></script>
 <script>
   // Pure helpers from core.js (shared with the Node tests).
-  const { plural, project, projectAt } = Core;
+  const { plural, project, projectAt, projectSplit, chaseText } = Core;
 
   const SEASON_GAMES = 84;
   const HALFWAY = SEASON_GAMES / 2; // game 42
@@ -646,12 +646,13 @@
   let gp = 0;          // games he actually played
   let remaining = 0;   // Oilers games left on the schedule
 
-  function card(title, current) {
+  // projected comes from projectSplit(), so the three cards add up.
+  function card(title, current, projected) {
     const perGame = gp ? current / gp : 0;
     return `
       <div class="card">
         <h2>${title}</h2>
-        <div class="proj">${Math.round(project(current, gp, remaining))}</div>
+        <div class="proj">${projected}</div>
         <dl>
           <dt>So far</dt><dd>${current}</dd>
           <dt>Per game</dt><dd>${perGame.toFixed(2)}</dd>
@@ -1245,7 +1246,8 @@
     const assists = played.reduce((s, g) => s + g.assists, 0);
     const points = goals + assists;
     const perGame = gp ? points / gp : 0;
-    const projPoints = Math.round(project(points, gp, remaining));
+    const split = projectSplit(goals, assists, gp, remaining);
+    const projPoints = split.pts;
 
     document.getElementById("proj-points").textContent = projPoints;
     document.getElementById("hero-note").textContent =
@@ -1255,23 +1257,8 @@
       ` · ${remaining} of ${games.length} ${plural(games.length, "game")} remaining`;
 
     // What it takes to get to 200, next to what he is actually doing.
-    const chase = document.getElementById("chase");
-    if (!remaining) {
-      chase.innerHTML = points >= 215
-        ? `Finished with <b>${points}</b> — a new NHL record.`
-        : points >= 200
-          ? `Finished with <b>${points}</b> — <b>${215 - points}</b> short of Gretzky's 215.`
-          : `Finished with <b>${points}</b> — <b>${200 - points}</b> short of 200.`;
-    } else if (projPoints > 200) {
-      const toRecord = Math.max(215 - points, 0);
-      chase.innerHTML = `On pace for <b>200+</b>. Gretzky's record (215) needs ` +
-        `<b>${toRecord}</b> more in <b>${remaining}</b> ${plural(remaining, "game")} ` +
-        `(<b>${(toRecord / remaining).toFixed(2)}</b> per game).`;
-    } else {
-      const need = 200 - points;
-      chase.innerHTML = `To reach 200 he needs <b>${need}</b> more points in <b>${remaining}</b> ${plural(remaining, "game")} ` +
-        `(<b>${(need / remaining).toFixed(2)}</b> per game, against his <b>${perGame.toFixed(2)}</b>).`;
-    }
+    document.getElementById("chase").innerHTML =
+      chaseText({ points, projPoints, remaining, perGame });
 
     // Points banked toward 200 (solid) and where the pace projects (faded).
     const pct = Math.min(points / 200, 1) * 100;
@@ -1294,7 +1281,9 @@
     startMiniScoreboard();
 
     document.getElementById("cards").innerHTML =
-      card("Goals", goals) + card("Assists", assists) + card("Points", points);
+      card("Goals", goals, split.g) +
+      card("Assists", assists, split.a) +
+      card("Points", points, split.pts);
 
     renderStreaks(completed);
     renderHalfway(completed);
@@ -1312,9 +1301,9 @@
       season: "2026–27",
       logo: "EDM",
       gp: gp + remaining,
-      g: Math.round(project(goals, gp, remaining)),
-      a: Math.round(project(assists, gp, remaining)),
-      pts: projPoints,
+      g: split.g,
+      a: split.a,
+      pts: split.pts,
       projected: true,
     };
     renderHistory();

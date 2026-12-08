@@ -22,6 +22,38 @@ const Core = (() => {
     return pts + pts / played.length * (games.length - n);
   }
 
-  return { plural, project, projectAt };
+  // Round goals, then take assists from the rounded points, so g + a === pts.
+  // Rounding each separately can disagree: 1.5 + 1.5 shows as 2 + 2 next to 3.
+  // a is never negative: project() keeps goals <= goals + assists, and
+  // Math.round never reverses an order.
+  function projectSplit(goals, assists, gp, remaining) {
+    const pts = Math.round(project(goals + assists, gp, remaining));
+    const g = Math.round(project(goals, gp, remaining));
+    return { g, a: pts - g, pts };
+  }
+
+  // The line under the hero: what it takes to reach 200, or Gretzky's 215.
+  // Returns HTML. s is { points, projPoints, remaining, perGame }.
+  function chaseText({ points, projPoints, remaining, perGame }) {
+    if (remaining === 0) {
+      if (points > 215) return `Finished with <b>${points}</b>, a new NHL record.`;
+      if (points === 215) return `Finished with <b>215</b>, level with Gretzky's record.`;
+      if (points >= 200) return `Finished with <b>${points}</b>, <b>${215 - points}</b> short of Gretzky's 215.`;
+      return `Finished with <b>${points}</b>, <b>${200 - points}</b> short of 200.`;
+    }
+    const games = `<b>${remaining}</b> ${plural(remaining, "game")}`;
+    if (points > 215) return `<b>${points}</b> points: past Gretzky's record of 215 with ${games} to go.`;
+    if (points === 215) return `<b>215</b> points: level with Gretzky's record with ${games} to go.`;
+    if (projPoints > 200) {
+      const toRecord = 215 - points;
+      return `On pace for <b>200+</b>. Gretzky's record (215) needs <b>${toRecord}</b> more in ${games} ` +
+        `(<b>${(toRecord / remaining).toFixed(2)}</b> per game).`;
+    }
+    const need = 200 - points;
+    return `To reach 200 he needs <b>${need}</b> more points in ${games} ` +
+      `(<b>${(need / remaining).toFixed(2)}</b> per game, against his <b>${perGame.toFixed(2)}</b>).`;
+  }
+
+  return { plural, project, projectAt, projectSplit, chaseText };
 })();
 if (typeof module === "object") module.exports = Core;

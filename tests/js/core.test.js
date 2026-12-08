@@ -1,7 +1,7 @@
 // Tests for docs/core.js. Run with: node --test tests/js/*.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { plural, project, projectAt } = require("../../docs/core.js");
+const { plural, project, projectAt, projectSplit, chaseText } = require("../../docs/core.js");
 
 // Games in the shape the page has after enrichGames().
 const playedGame = (goals, assists) => ({ completed: true, played: true, goals, assists });
@@ -44,4 +44,83 @@ test("projectAt after the last completed game matches project", () => {
 test("projectAt before any game played is 0", () => {
   assert.equal(projectAt([missedGame(), upcomingGame()], 1), 0);
   assert.equal(projectAt([upcomingGame()], 0), 0);
+});
+
+test("projectSplit takes assists from rounded points so they add up", () => {
+  // Projections are 1.5, 1.5 and 3; rounded separately they'd show 2 + 2 = 3.
+  assert.deepEqual(projectSplit(1, 1, 2, 1), { g: 2, a: 1, pts: 3 });
+});
+
+test("projectSplit with no games played returns the current totals", () => {
+  assert.deepEqual(projectSplit(0, 0, 0, 50), { g: 0, a: 0, pts: 0 });
+});
+
+test("projectSplit always adds up, with no negative assists", () => {
+  const counts = [0, 1, 2, 3, 7, 37, 64, 120];
+  let cases = 0;
+  for (const goals of counts) for (const assists of counts)
+    for (const gp of [0, 1, 2, 3, 41, 42, 83, 84]) for (const remaining of [0, 1, 2, 41, 83]) {
+      if (gp + remaining > 84) continue;
+      const { g, a, pts } = projectSplit(goals, assists, gp, remaining);
+      const at = `goals=${goals} assists=${assists} gp=${gp} remaining=${remaining}`;
+      assert.equal(g + a, pts, at);
+      assert.ok(a >= 0, at);
+      cases++;
+    }
+  assert.ok(cases > 1000);
+});
+
+const chase = (points, projPoints, remaining, perGame) =>
+  chaseText({ points, projPoints, remaining, perGame });
+
+test("chaseText: final, new record", () => {
+  assert.match(chase(216, 216, 0, 2.6), /Finished with <b>216<\/b>, a new NHL record\./);
+});
+
+test("chaseText: final, level with the record at exactly 215", () => {
+  const text = chase(215, 215, 0, 2.6);
+  assert.match(text, /Finished with <b>215<\/b>, level with Gretzky's record\./);
+  assert.doesNotMatch(text, /new/);
+});
+
+test("chaseText: final, 200+ but short of the record", () => {
+  assert.match(chase(214, 214, 0, 2.6), /<b>1<\/b> short of Gretzky's 215/);
+});
+
+test("chaseText: final, exactly 200", () => {
+  assert.match(chase(200, 200, 0, 2.4), /<b>15<\/b> short of Gretzky's 215/);
+});
+
+test("chaseText: final, under 200", () => {
+  assert.match(chase(199, 199, 0, 2.4), /<b>1<\/b> short of 200/);
+});
+
+test("chaseText: live, past the record", () => {
+  const text = chase(216, 230, 5, 2.5);
+  assert.match(text, /<b>216<\/b> points: past Gretzky's record of 215 with <b>5<\/b> games to go\./);
+  assert.doesNotMatch(text, /new NHL record/);
+});
+
+test("chaseText: live, level with the record", () => {
+  assert.match(chase(215, 228, 5, 2.5),
+    /<b>215<\/b> points: level with Gretzky's record with <b>5<\/b> games to go\./);
+});
+
+test("chaseText: live, on pace for 200+", () => {
+  const text = chase(150, 205, 20, 2.4);
+  assert.match(text, /On pace for <b>200\+<\/b>/);
+  assert.match(text, /<b>65<\/b> more/);
+  assert.match(text, /<b>3\.25<\/b> per game/);
+});
+
+test("chaseText: live, below 200 pace", () => {
+  const text = chase(100, 180, 30, 2.0);
+  assert.match(text, /To reach 200 he needs <b>100<\/b> more/);
+  assert.match(text, /against his <b>2\.00<\/b>/);
+});
+
+test("chaseText: one game left says game, not games", () => {
+  const text = chase(199, 201, 1, 2.6);
+  assert.match(text, /<b>1<\/b> game[ )]/);
+  assert.doesNotMatch(text, /games/);
 });
