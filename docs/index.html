@@ -567,6 +567,14 @@
      deploy fetches a fresh core.js rather than a cached one from an older one. -->
 <script src="core.js?v=__BUILD__"></script>
 <script>
+  // core.js holds the page's shared functions. Without it nothing below can
+  // run, so say so where the hero note goes instead of failing silently.
+  if (typeof Core === "undefined") {
+    document.getElementById("hero-note").innerHTML =
+      '<span class="error">Couldn\'t load core.js. Reload the page to try again.</span>';
+    throw new Error("core.js didn't load");
+  }
+
   // Pure helpers from core.js (shared with the Node tests).
   const { plural, project, projectAt, projectSplit, chaseText, resultText, optionText, tooltipLine } = Core;
 

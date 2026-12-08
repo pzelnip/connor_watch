@@ -128,6 +128,21 @@ class CoreScriptTest(unittest.TestCase):
     def test_core_js_exists(self):
         self.assertTrue(os.path.isfile(os.path.join(ROOT, "docs", "core.js")))
 
+    def test_says_so_if_core_js_doesnt_load(self):
+        # Without the check, the first use of Core throws and the page is left
+        # half drawn with no explanation.
+        inline = re.search(r"<script>(.*?)</script>", self.page, re.S)
+        self.assertIsNotNone(inline, "no inline <script> found")
+        script = inline.group(1)
+        unpack = script.find("= Core;")
+        self.assertNotEqual(unpack, -1, "inline script doesn't unpack Core")
+        for text in ['typeof Core === "undefined"', "Couldn\\'t load core.js"]:
+            with self.subTest(text=text):
+                pos = script.find(text)
+                self.assertTrue(0 <= pos < unpack, f"{text!r} isn't before '= Core;'")
+        # The message goes in the hero note, so it must exist by then.
+        self.assertLess(self.page.index('id="hero-note"'), inline.start())
+
 
 class DeployTest(unittest.TestCase):
     def test_deploy_stamps_build_placeholder(self):
