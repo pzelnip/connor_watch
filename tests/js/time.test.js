@@ -1,6 +1,6 @@
 // Tests for the next-game card's day logic in docs/core.js. The answers depend
 // on the viewer's time zone, so CI runs this file under several values of TZ:
-//   for tz in America/Edmonton America/Vancouver Europe/London Asia/Tokyo; do
+//   for tz in America/Edmonton America/Vancouver Europe/London Asia/Tokyo America/New_York; do
 //       TZ=$tz node --test tests/js/*.test.js
 //   done
 const test = require("node:test");
@@ -61,13 +61,34 @@ test("whenText counts whole days and keeps past days at Today", () => {
   assert.equal(whenText(game, new Date(2026, 11, 12, 9)), "Today");
 });
 
-// Edmonton's 2027 clock changes. Only meaningful in Edmonton time.
-// Note: the tz database shipped with Node 26 (2026e) has Alberta stay on
-// UTC-6 after March 2026, so there these dates have no clock change.
-const DST_DAYS = [[2027, 3, 14], [2027, 11, 7]];
-test("DST changes don't shift the day count (Edmonton)",
-  { skip: TZ !== "America/Edmonton" && "only meaningful with TZ=America/Edmonton" },
+// Days in `year` whose local noon has a different UTC offset from the
+// previous day's: the clock changes in the zone the tests run in.
+// Assumes each change happens at night and lasts until at least the next
+// change, which holds for every current daylight-saving rule. It compares
+// noons, so a change that was undone within the same day would be missed.
+function clockChanges(year) {
+  const days = [];
+  for (let day = 2; ; day++) {
+    const d = new Date(year, 0, day, 12); // day 32 is 1 February, and so on
+    if (d.getFullYear() !== year) break;
+    const prev = new Date(year, 0, day - 1, 12);
+    if (d.getTimezoneOffset() !== prev.getTimezoneOffset()) {
+      days.push([d.getFullYear(), d.getMonth() + 1, d.getDate()]);
+    }
+  }
+  return days;
+}
+
+const DST_DAYS = clockChanges(2027);
+test(`clock changes don't shift the day count (TZ=${TZ ?? "unset"})`,
+  { skip: DST_DAYS.length === 0 && `no clock changes in ${TZ ?? "unset"} in 2027` },
   () => {
+    // CI runs London, which still changes its clocks, so at least one run
+    // exercises this test. Checking the dates (not just the count) shows
+    // which days the helper found if London's rules ever change.
+    if (TZ === "Europe/London") {
+      assert.deepEqual(DST_DAYS, [[2027, 3, 28], [2027, 10, 31]]);
+    }
     for (const [y, m, d] of DST_DAYS) {
       for (const offset of [-1, 1]) { // the day before and the day after
         for (const hour of [0, 9, 23]) {

@@ -32,7 +32,7 @@ jobs:
 
       - name: JavaScript tests in several time zones
         run: |
-          for tz in America/Edmonton America/Vancouver Europe/London Asia/Tokyo; do
+          for tz in America/Edmonton America/Vancouver Europe/London Asia/Tokyo America/New_York; do
             echo "== TZ=$tz"
             TZ=$tz node --test tests/js/*.test.js
           done

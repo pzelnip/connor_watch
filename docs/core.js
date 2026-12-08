@@ -91,11 +91,12 @@ const Core = (() => {
   // is used only if it's a full timestamp: a date-only "2026-12-08" would be
   // read as UTC midnight, the previous day west of UTC. Otherwise fall back to
   // `date`, the day where the game is played.
-  // The two can differ: a 7 pm Mountain game is the next day in Tokyo. The
-  // next-game card shows this local day (with "your time" when it differs),
-  // while the game log, strip and chart show `date`, the conventional date for
-  // a game once it's played. So a far-east viewer can see one game under two
-  // dates a day apart: on the card before it's played, then in the log after.
+  // The two can differ: a game that starts in the evening where it's played
+  // can already be the next day in Tokyo. The next-game card shows this local
+  // day (with "your time" when it differs), while the game log, strip and
+  // chart show `date`, the conventional date for a game once it's played. So
+  // a far-east viewer can see one game under two dates a day apart: on the
+  // card before it's played, then in the log after.
   function localGameDay(game) {
     if (typeof game.start === "string" && game.start.includes("T")) {
       const d = new Date(game.start);
