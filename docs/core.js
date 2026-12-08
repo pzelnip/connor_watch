@@ -87,6 +87,53 @@ const Core = (() => {
       (provisional(g) ? " · provisional" : "");
   }
 
-  return { plural, project, projectAt, projectSplit, chaseText, resultText, optionText, tooltipLine };
+  // Local noon on the day the game starts in the viewer's time zone. `start`
+  // is used only if it's a full timestamp: a date-only "2026-12-08" would be
+  // read as UTC midnight, the previous day west of UTC. Otherwise fall back to
+  // `date`, the day where the game is played.
+  // The two can differ: a 7 pm Mountain game is the next day in Tokyo. The
+  // next-game card shows this local day (with "your time" when it differs),
+  // while the game log, strip and chart show `date`, the conventional date for
+  // a game once it's played. So a far-east viewer can see one game under two
+  // dates a day apart: on the card before it's played, then in the log after.
+  function localGameDay(game) {
+    if (typeof game.start === "string" && game.start.includes("T")) {
+      const d = new Date(game.start);
+      if (!Number.isNaN(d.getTime())) return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
+    }
+    return new Date(`${game.date}T12:00:00`);
+  }
+
+  // True when the game's local day isn't `game.date`, i.e. the card's date
+  // differs from the one the game log will show.
+  function isOtherDay(game) {
+    return localGameDay(game).getTime() !== new Date(`${game.date}T12:00:00`).getTime();
+  }
+
+  // Whole days from `now` to the game's local day. Pinning both to local noon
+  // keeps DST changes from shifting the count. A game whose day has passed
+  // still says "Today": the page only learns results hourly, and the next
+  // scrape replaces the game with the one after it.
+  function whenText(game, now) {
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+    const days = Math.round((localGameDay(game) - today) / 864e5);
+    return days <= 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`;
+  }
+
+  // Format a Date. Intl formatters are costly to build, so keep one per
+  // locale and set of options. `locale` undefined means the viewer's own.
+  const dayFormats = new Map();
+  function fmtDay(date, opts, locale) {
+    const key = JSON.stringify([locale ?? null, opts]);
+    let fmt = dayFormats.get(key);
+    if (!fmt) dayFormats.set(key, fmt = new Intl.DateTimeFormat(locale, opts));
+    return fmt.format(date);
+  }
+
+  return {
+    plural, project, projectAt, projectSplit, chaseText,
+    resultText, optionText, tooltipLine,
+    localGameDay, isOtherDay, whenText, fmtDay,
+  };
 })();
 if (typeof module === "object") module.exports = Core;
