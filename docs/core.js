@@ -54,6 +54,39 @@ const Core = (() => {
       `(<b>${(need / remaining).toFixed(2)}</b> per game, against his <b>${perGame.toFixed(2)}</b>).`;
   }
 
-  return { plural, project, projectAt, projectSplit, chaseText };
+  // Text for one game, shared by the season strip, the game log dropdown and
+  // the chart tooltip. Dates come in already formatted, so these don't depend
+  // on the viewer's locale or time zone. A tentative game's stats come from
+  // the box score because his game log hasn't caught up; each says so.
+  const provisional = g => g.played && g.tentative;
+
+  // The result part of a strip cell's label: "2 points", "2 points,
+  // provisional", "did not play" or "upcoming".
+  function resultText(g) {
+    if (!g.completed) return "upcoming";
+    if (!g.played) return "did not play";
+    const pts = g.goals + g.assists;
+    return `${pts} ${plural(pts, "point")}${provisional(g) ? ", provisional" : ""}`;
+  }
+
+  // A game log dropdown option: "Game 12 · Nov 3 @ VAN · 2 pts", ending in
+  // "2 pts (provisional)" for a tentative game.
+  function optionText(g, dateText) {
+    const result = !g.completed ? "upcoming"
+      : !g.played ? "DNP"
+      : `${g.goals + g.assists} pts${provisional(g) ? " (provisional)" : ""}`;
+    return `Game ${g.game_num} · ${dateText} ${g.home_game ? "vs" : "@"} ${g.opponent_abbrev} · ${result}`;
+  }
+
+  // The chart tooltip's context line:
+  // "Game 12 · Nov 3 @ VAN · 1G 1A · 30 pts", plus " · provisional".
+  function tooltipLine(g, dateText) {
+    const head = `Game ${g.game_num} · ${dateText} ${g.home_game ? "vs" : "@"} ${g.opponent_abbrev}`;
+    if (!g.completed) return `${head} · upcoming`;
+    return `${head} · ${g.played ? `${g.goals}G ${g.assists}A` : "DNP"} · ${g.total_points_to_date} pts` +
+      (provisional(g) ? " · provisional" : "");
+  }
+
+  return { plural, project, projectAt, projectSplit, chaseText, resultText, optionText, tooltipLine };
 })();
 if (typeof module === "object") module.exports = Core;

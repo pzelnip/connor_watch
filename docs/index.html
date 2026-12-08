@@ -338,6 +338,8 @@
   .gl-top img { display: block; width: 66px; height: 44px; }
   .gl-opp { font-size: 1.15rem; font-weight: 700; }
   .gl-opp .badge { margin-left: 10px; }
+  /* Light on dark, unlike the orange and .behind badges: 8.9:1 contrast. */
+  .badge.provisional { background: var(--ice-soft); color: var(--blue-deep); }
   .gl-meta { color: var(--muted); font-size: .88rem; }
   .gl-result {
     margin-left: auto; white-space: nowrap;
@@ -357,6 +359,7 @@
   .gl-stat.hl .v { color: var(--orange); }
   .gl-extra { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 12px 0 0; font-size: .88rem; color: var(--muted); }
   .gl-extra b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .gl-provisional { margin: 8px 0 0; font-size: .88rem; color: var(--muted); }
   .gl-dnp { margin-top: 16px; padding: 14px; border-radius: 8px; background: var(--blue-deep); color: var(--muted); text-align: center; font-weight: 600; }
 
   /* ---------- Season strip ---------- */
@@ -366,12 +369,20 @@
   }
   .strip button {
     padding: 0; border: 0; border-radius: 2px; height: 26px; cursor: pointer;
-    background: var(--blue-light); position: relative;
+    background-color: var(--blue-light); position: relative;
   }
-  .strip button[data-p="1"] { background: #8a3a1c; }
-  .strip button[data-p="2"] { background: #c94210; }
-  .strip button[data-p="3"] { background: var(--orange); }
-  .strip button[data-p="4"] { background: #ffb07a; }
+  .strip button[data-p="1"] { background-color: #8a3a1c; }
+  .strip button[data-p="2"] { background-color: #c94210; }
+  .strip button[data-p="3"] { background-color: var(--orange); }
+  .strip button[data-p="4"] { background-color: #ffb07a; }
+  /* Provisional (box-score) games: white dots with a dark ring over the points
+     colour, so they show on every colour and don't clash with the selected
+     outline or the upcoming inset shadow. */
+  .strip button.tentative {
+    background-image: radial-gradient(circle, var(--white) 0 0.8px,
+      var(--blue-deep) 0.8px 1.4px, transparent 1.4px);
+    background-size: 4px 4px;
+  }
   .strip button.dnp { background: repeating-linear-gradient(135deg, var(--blue-light) 0 2px, transparent 2px 5px); }
   .strip button.upcoming { background: none; box-shadow: inset 0 0 0 1px var(--border); cursor: default; }
   .strip button.half { margin-left: 3px; }
@@ -380,6 +391,7 @@
   @media (max-width: 560px) { .strip { gap: 1px; } .strip button { height: 20px; border-radius: 1px; } }
   .strip-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ice-faint); font-size: .78rem; margin: 0 0 12px; }
   .strip-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .strip-legend [hidden] { display: none; }
 
   /* ---------- Misc ---------- */
   .legend { color: var(--ice-faint); font-size: .85rem; margin: 8px 0 0; }
@@ -489,6 +501,7 @@
       <span><i style="background:#ffb07a"></i>4+</span>
       <span><i style="background:repeating-linear-gradient(135deg,var(--blue-light) 0 2px,transparent 2px 5px)"></i>Didn't play</span>
       <span><i style="box-shadow:inset 0 0 0 1px var(--border)"></i>Upcoming</span>
+      <span id="legend-provisional" hidden><i style="background-color:#c94210;background-image:radial-gradient(circle,var(--white) 0 0.8px,var(--blue-deep) 0.8px 1.4px,transparent 1.4px);background-size:4px 4px"></i>Provisional</span>
     </p>
     <div class="card" id="gl-body"></div>
   </section>
@@ -508,7 +521,7 @@
 <script src="core.js?v=__BUILD__"></script>
 <script>
   // Pure helpers from core.js (shared with the Node tests).
-  const { plural, project, projectAt, projectSplit, chaseText } = Core;
+  const { plural, project, projectAt, projectSplit, chaseText, resultText, optionText, tooltipLine } = Core;
 
   const SEASON_GAMES = 84;
   const HALFWAY = SEASON_GAMES / 2; // game 42
@@ -1028,9 +1041,7 @@
         const tv = document.createElement("div"); tv.className = "tv";
         tv.textContent = `${Math.round(p.y)} projected`;
         const tl = document.createElement("div"); tl.className = "tl";
-        tl.textContent = `Game ${g.game_num} · ${fmtDate(g.date, { month: "short", day: "numeric" })} ` +
-          `${g.home_game ? "vs" : "@"} ${g.opponent_abbrev} · ` +
-          (g.played ? `${g.goals}G ${g.assists}A` : "DNP") + ` · ${g.total_points_to_date} pts`;
+        tl.textContent = tooltipLine(g, fmtDate(g.date, { month: "short", day: "numeric" }));
         tip.append(tv, tl);
         tip.hidden = false;
 
@@ -1096,9 +1107,7 @@
     // Newest first in the dropdown.
     select.innerHTML = completed.slice().reverse().map((g, i) => {
       const idx = completed.length - 1 - i;
-      const at = g.home_game ? "vs" : "@";
-      const pts = g.played ? `${g.goals + g.assists} pts` : "DNP";
-      return `<option value="${idx}">Game ${g.game_num} · ${fmtDate(g.date, { month: "short", day: "numeric" })} ${at} ${g.opponent_abbrev} · ${pts}</option>`;
+      return `<option value="${idx}">${optionText(g, fmtDate(g.date, { month: "short", day: "numeric" }))}</option>`;
     }).join("");
 
     // Season strip: one cell per scheduled game, coloured by points. Completed
@@ -1106,14 +1115,18 @@
     const strip = document.getElementById("strip");
     strip.style.setProperty("--n", allGames.length);
     strip.innerHTML = allGames.map((g, i) => {
-      const cls = [!g.completed ? "upcoming" : !g.played ? "dnp" : "", g.game_num === HALFWAY + 1 ? "half" : ""].join(" ").trim();
+      const cls = [!g.completed ? "upcoming" : !g.played ? "dnp" : g.tentative ? "tentative" : "",
+        g.game_num === HALFWAY + 1 ? "half" : ""].join(" ").trim();
       const pts = g.played ? g.goals + g.assists : null;
-      const result = !g.completed ? "upcoming" : g.played ? `${pts} ${plural(pts, "point")}` : "did not play";
       const label = `Game ${g.game_num}, ${fmtDate(g.date, { month: "short", day: "numeric" })} ` +
-        `${g.home_game ? "vs" : "@"} ${g.opponent_abbrev}, ${result}`;
+        `${g.home_game ? "vs" : "@"} ${g.opponent_abbrev}, ${resultText(g)}`;
       return `<button type="button" class="${cls}"${pts !== null ? ` data-p="${Math.min(pts, 4)}"` : ""}` +
         `${g.completed ? ` data-idx="${i}"` : " disabled"} title="${label}" aria-label="${label}"></button>`;
     }).join("");
+    // The legend explains the dots only when the strip has some.
+    if (allGames.some(g => g.played && g.tentative)) {
+      document.getElementById("legend-provisional").hidden = false;
+    }
     strip.addEventListener("click", e => {
       const b = e.target.closest("button[data-idx]");
       if (b) show(Number(b.dataset.idx));
@@ -1177,7 +1190,7 @@
         <div class="gl-top">
           ${logoPicture(g.opponent_abbrev, g.opponent_full)}
           <div>
-            <div class="gl-opp">${g.home_game ? "vs" : "@"} ${g.opponent_full}${g.game_num === HALFWAY ? '<span class="badge">Halfway point</span>' : ""}</div>
+            <div class="gl-opp">${g.home_game ? "vs" : "@"} ${g.opponent_full}${g.game_num === HALFWAY ? '<span class="badge">Halfway point</span>' : ""}${g.played && g.tentative ? '<span class="badge provisional">Provisional</span>' : ""}</div>
             <div class="gl-meta">Game ${g.game_num} · ${fmtDate(g.date, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} · ${g.home_game ? "Home" : "Road"}</div>
           </div>
           ${result}
@@ -1195,7 +1208,9 @@
             <span>+/- <b>${pm ?? "–"}</b></span>
             <span>TOI <b>${g.toi ?? "–"}</b></span>
             <span>PP points <b>${g.power_play_points ?? "–"}</b></span>
-          </div>` : `
+          </div>${g.tentative ? `
+          <p class="gl-provisional">Provisional: from the box score. His official game log hasn't been
+            updated yet, and PP points will appear when it is.</p>` : ""}` : `
           <div class="gl-dnp">Did not play · season total stays at ${ptsThen} pts</div>`}
       `, dir);
     }
