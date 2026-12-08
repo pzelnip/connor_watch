@@ -55,6 +55,18 @@ up, `run_tests.sh` runs the Python tests and says it skipped the rest.
 The code that draws the page itself isn't covered by the tests, so check it by
 hand with `./dev_server.sh`.
 
+## Make targets
+
+The `Makefile` wraps the scripts above:
+
+```sh
+make test   # run the Python and JavaScript tests
+make run    # serve the site locally and open it in a browser
+make clean  # remove __pycache__, *.pyc and .DS_Store files
+```
+
+Run `make` with no target to list them.
+
 ## Deployment
 
 Every push to `main` runs the tests, then deploys `docs/` to GitHub Pages only
@@ -165,6 +177,7 @@ the log.
 | `dev_server.sh`                | Serves the site locally                            |
 | `scripts/fetch_fonts.sh`       | Re-downloads the fonts; `--refresh` gets new ones  |
 | `run_tests.sh`                 | Runs the Python and JavaScript tests               |
+| `Makefile`                     | Shortcuts for testing, the dev server and cleaning |
 | `tests/`                       | Python tests, and JavaScript tests in `tests/js/`  |
 | `.tool-versions`               | Node and Python versions, for asdf and CI          |
 | `.gitignore`                   | Ignores the update alert marker and `__pycache__/` |
