@@ -432,38 +432,34 @@
   .gl-dnp { margin-top: 16px; padding: 14px; border-radius: 8px; background: var(--blue-deep); color: var(--muted); text-align: center; font-weight: 600; }
 
   /* ---------- Season strip ---------- */
-  /* Wraps into rows of cells at least 24 x 24 px, so each game is a big enough
-     tap target (WCAG 2.2 target size). */
   .strip {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(24px, 1fr)); gap: 2px;
+    display: grid; grid-template-columns: repeat(var(--n, 84), 1fr); gap: 2px;
     margin-bottom: 8px;
   }
-  .strip button {
-    padding: 0; border: 0; border-radius: 2px; height: 24px; cursor: pointer;
+  /* Display only: the cells are too small to be tap targets (WCAG 2.2
+     target size), so games are picked with the select, the arrows or the
+     chart instead. */
+  .strip span {
+    display: block; border-radius: 2px; height: 26px;
     background-color: var(--blue-light); position: relative;
   }
-  .strip button[data-p="1"] { background-color: #8a3a1c; }
-  .strip button[data-p="2"] { background-color: #c94210; }
-  .strip button[data-p="3"] { background-color: var(--orange); }
-  .strip button[data-p="4"] { background-color: #ffb07a; }
+  .strip span[data-p="1"] { background-color: #8a3a1c; }
+  .strip span[data-p="2"] { background-color: #c94210; }
+  .strip span[data-p="3"] { background-color: var(--orange); }
+  .strip span[data-p="4"] { background-color: #ffb07a; }
   /* Provisional (box-score) games: white dots with a dark ring over the points
      colour, so they show on every colour and don't clash with the selected
      outline or the upcoming inset shadow. */
-  .strip button.tentative {
+  .strip span.tentative {
     background-image: radial-gradient(circle, var(--white) 0 0.8px,
       var(--blue-deep) 0.8px 1.4px, transparent 1.4px);
     background-size: 4px 4px;
   }
-  .strip button.dnp { background: repeating-linear-gradient(135deg, var(--blue-light) 0 2px, transparent 2px 5px); }
-  .strip button.upcoming { background: none; box-shadow: inset 0 0 0 1px var(--border); cursor: default; }
-  /* Halfway: a light bar in the gap before the first second-half game. It takes
-     no space, so the cell stays full size wherever the row wraps. */
-  .strip button.half::before {
-    content: ""; position: absolute; top: 0; bottom: 0; left: -2px; width: 2px;
-    background: var(--ice-soft);
-  }
-  .strip button[aria-current="true"] { outline: 2px solid var(--white); outline-offset: 1px; z-index: 1; }
-  .strip button:hover:not(.upcoming) { filter: brightness(1.25); }
+  .strip span.dnp { background: repeating-linear-gradient(135deg, var(--blue-light) 0 2px, transparent 2px 5px); }
+  .strip span.upcoming { background: none; box-shadow: inset 0 0 0 1px var(--border); }
+  .strip span.half { margin-left: 3px; }
+  .strip span.current { outline: 2px solid var(--white); outline-offset: 1px; z-index: 1; }
+  @media (max-width: 560px) { .strip { gap: 1px; } .strip span { height: 20px; border-radius: 1px; } }
   .strip-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ice-faint); font-size: .78rem; margin: 0 0 12px; }
   .strip-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
   .strip-legend [hidden] { display: none; }
@@ -594,7 +590,9 @@
         <button type="button" id="gl-next" aria-label="Next game">›</button>
       </div>
     </div>
-    <div class="strip" id="strip" role="group" aria-label="Every game this season, coloured by points"></div>
+    <!-- A visual summary only: the select and arrows above are the controls,
+         and each game's details are in the card below. -->
+    <div class="strip" id="strip" aria-hidden="true"></div>
     <p class="strip-legend">
       <span><i style="background:var(--blue-light)"></i>0 pts</span>
       <span><i style="background:#8a3a1c"></i>1</span>
@@ -1228,8 +1226,8 @@ document.addEventListener("DOMContentLoaded", () => {
       return `<option value="${idx}">${optionText(g, fmtDate(g.date, { month: "short", day: "numeric" }))}</option>`;
     }).join("");
 
-    // Season strip: one cell per scheduled game, coloured by points. Completed
-    // games are buttons that open that game below; a bar in the gap marks halfway.
+    // Season strip: one cell per scheduled game, coloured by points, with the
+    // shown game outlined; a small gap marks halfway. It's display only.
     const strip = document.getElementById("strip");
     strip.style.setProperty("--n", allGames.length);
     strip.innerHTML = allGames.map((g, i) => {
@@ -1238,17 +1236,13 @@ document.addEventListener("DOMContentLoaded", () => {
       const pts = g.played ? g.goals + g.assists : null;
       const label = `Game ${g.game_num}, ${fmtDate(g.date, { month: "short", day: "numeric" })} ` +
         `${g.home_game ? "vs" : "@"} ${g.opponent_abbrev}, ${resultText(g)}`;
-      return `<button type="button" class="${cls}"${pts !== null ? ` data-p="${Math.min(pts, 4)}"` : ""}` +
-        `${g.completed ? ` data-idx="${i}"` : " disabled"} title="${label}" aria-label="${label}"></button>`;
+      return `<span class="${cls}"${pts !== null ? ` data-p="${Math.min(pts, 4)}"` : ""}` +
+        `${g.completed ? ` data-idx="${i}"` : ""} title="${label}"></span>`;
     }).join("");
     // The legend explains the dots only when the strip has some.
     if (allGames.some(g => g.played && g.tentative)) {
       document.getElementById("legend-provisional").hidden = false;
     }
-    strip.addEventListener("click", e => {
-      const b = e.target.closest("button[data-idx]");
-      if (b) show(Number(b.dataset.idx));
-    });
 
     // Crossfade between games: old content fades/slides out, new content
     // fades/slides in from the direction of travel; the card eases to its new height.
@@ -1285,8 +1279,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const dir = lastIdx === null ? 0 : Math.sign(idx - lastIdx);
       lastIdx = idx;
       select.value = String(idx);
-      strip.querySelector('[aria-current="true"]')?.removeAttribute("aria-current");
-      strip.querySelector(`[data-idx="${idx}"]`)?.setAttribute("aria-current", "true");
+      strip.querySelector(".current")?.classList.remove("current");
+      strip.querySelector(`[data-idx="${idx}"]`)?.classList.add("current");
       prev.disabled = idx === 0;
       next.disabled = idx === completed.length - 1;
 
