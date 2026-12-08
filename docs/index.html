@@ -248,7 +248,7 @@
 
   /* ---------- Chart ---------- */
   .chart-card { position: relative; padding: 12px 8px 4px; }
-  .pace-chart { height: 260px; }
+  .pace-chart { height: 280px; }
   .pace-chart svg { display: block; overflow: visible; }
   .pace-chart svg:focus { outline: none; }
   .pace-chart svg:focus-visible { outline: 2px solid var(--orange-hot); outline-offset: 4px; border-radius: 4px; }
@@ -256,7 +256,16 @@
   .pace-chart .axis text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
   .pace-chart .ref line { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; opacity: .55; }
   .pace-chart .ref text { fill: var(--muted); font-size: 11px; }
+  .pace-chart .area-a { stop-color: var(--orange); stop-opacity: .26; }
+  .pace-chart .area-b { stop-color: var(--orange); stop-opacity: 0; }
   .pace-chart .series { fill: none; stroke: var(--orange); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  /* Result strip under the plot: his points each game, coloured by the result.
+     (Named apart from the season strip above the game log, which is .strip.) */
+  .pace-chart .result-strip rect { opacity: .8; }
+  .pace-chart .result-strip .w { fill: var(--win); }
+  .pace-chart .result-strip .l { fill: var(--loss); }
+  .pace-chart .result-strip .none { fill: var(--ice-faint); }
+  .pace-chart .result-strip .future { fill: var(--blue-light); opacity: .55; }
   .pace-chart .dot { fill: var(--orange); stroke: var(--surface); stroke-width: 2; }
   .pace-chart .end-label {
     fill: var(--white); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
@@ -434,7 +443,8 @@
       <div id="pace-chart" class="pace-chart"></div>
       <div id="pace-tip" class="pace-tip" hidden></div>
     </div>
-    <p class="legend">Hover or use the arrow keys to see each game; click to open it in the game log.</p>
+    <p class="legend">Hover or use the arrow keys to see each game; click to open it in the game log.
+      The small bars under the line are one per game — taller is more of his points, green a win and red a loss.</p>
   </section>
 
   <section class="history">
@@ -629,6 +639,15 @@
   // Games he already missed count as zero; they can't be made up.
   function project(current) {
     return current + (gp ? current / gp : 0) * remaining;
+  }
+
+  // The same projection as it stood after the first `n` completed games.
+  // The chart and the game log use it to label each game's "pace after".
+  function projectAt(games, n) {
+    const played = games.slice(0, n).filter(g => g.played);
+    if (!played.length) return 0;
+    const pts = played.reduce((s, g) => s + g.goals + g.assists, 0);
+    return pts + pts / played.length * (games.length - n);
   }
 
   function card(title, current) {
@@ -889,24 +908,26 @@
     completed.forEach((g, i) => {
       if (g.played) gpThen++;
       if (!gpThen) return; // no rate until he's played a game
-      const pts = g.total_points_to_date;
-      points.push({ g, idx: i, x: g.game_num, y: pts + pts / gpThen * (allGames.length - (i + 1)) });
+      points.push({ g, idx: i, x: g.game_num, y: projectAt(allGames, i + 1) });
     });
     if (!points.length) return;
 
     const host = document.getElementById("pace-chart");
     const tip = document.getElementById("pace-tip");
-    const REFS = [
-      { y: 153, label: "153 · McDavid's career best (2022–23)" },
-      { y: 200, label: "200" },
-      { y: 215, label: "215 · Gretzky's record" },
-    ];
     let active = points.length - 1;
 
     function draw() {
       host.textContent = "";
       const W = host.clientWidth, H = host.clientHeight;
-      const m = { t: 14, r: 40, b: 24, l: 36 };
+      // m.b leaves room for the x labels and the per-game result strip below.
+      const m = { t: 14, r: 40, b: 40, l: 36 };
+      const plotBottom = H - m.b;
+      const narrow = W < 520;
+      const REFS = [
+        { y: 153, label: narrow ? "153 career best" : "153 · McDavid's career best (2022–23)" },
+        { y: 200, label: "200" },
+        { y: 215, label: narrow ? "215 record" : "215 · Gretzky's record" },
+      ];
       const svg = svgEl("svg", {
         width: W, height: H, tabindex: 0, role: "img",
         "aria-label": `Projected season points after each game; currently ${Math.round(points[points.length - 1].y)}.`,
@@ -918,7 +939,20 @@
       const yMin = Math.floor((Math.min(...ys) - 5) / step) * step;
       const yMax = Math.ceil((Math.max(...ys) + 5) / step) * step;
       const sx = n => m.l + (n - 1) / (allGames.length - 1) * (W - m.l - m.r);
-      const sy = v => m.t + (yMax - v) / (yMax - yMin) * (H - m.t - m.b);
+      const sy = v => m.t + (yMax - v) / (yMax - yMin) * (plotBottom - m.t);
+      const linePath = points.map((p, i) =>
+        `${i ? "L" : "M"}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join("");
+
+      // Soft fill under the line so the trend reads at a glance.
+      const defs = svgEl("defs", {}, svg);
+      const grad = svgEl("linearGradient", { id: "pace-area", x1: "0", y1: "0", x2: "0", y2: "1" }, defs);
+      svgEl("stop", { offset: "0", class: "area-a" }, grad);
+      svgEl("stop", { offset: "1", class: "area-b" }, grad);
+      svgEl("path", {
+        class: "area", fill: "url(#pace-area)",
+        d: `${linePath}L${sx(points[points.length - 1].x).toFixed(1)},${plotBottom}` +
+          `L${sx(points[0].x).toFixed(1)},${plotBottom}Z`,
+      }, svg);
 
       // Gridlines + y labels.
       const grid = svgEl("g", { class: "grid" }, svg);
@@ -949,10 +983,7 @@
       }
 
       // Series line + end dot with direct label.
-      svgEl("path", {
-        class: "series",
-        d: points.map((p, i) => `${i ? "L" : "M"}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(""),
-      }, svg);
+      svgEl("path", { class: "series", d: linePath }, svg);
       const last = points[points.length - 1];
       const halfPt = points.find(p => p.x === HALFWAY);
       if (halfPt && halfPt !== last) svgEl("circle", { class: "half-dot", cx: sx(halfPt.x), cy: sy(halfPt.y), r: 4 }, svg);
@@ -960,8 +991,26 @@
       svgEl("text", { class: "end-label", x: sx(last.x) + 9, y: sy(last.y) + 4 }, svg)
         .textContent = Math.round(last.y);
 
+      // Result strip: one bar per game — height is his points, colour is the result.
+      // It shares the x scale, so wins and slumps line up with the projection line.
+      const strip = svgEl("g", { class: "result-strip", "aria-hidden": "true" }, svg);
+      const barW = Math.max(2, Math.min(9, sx(2) - sx(1) - 1.5));
+      const stripBase = plotBottom + 16;
+      allGames.forEach(g => {
+        const played = g.completed && g.played;
+        const pts = played ? g.goals + g.assists : 0;
+        const h = played ? 3 + Math.min(pts, 4) * 1.8 : 2;
+        const cls = !g.completed ? "future"
+          : !g.played ? "none"
+          : g.oilers_score > g.opponent_score ? "w" : "l";
+        svgEl("rect", {
+          class: cls, x: sx(g.game_num) - barW / 2, y: stripBase - h,
+          width: barW, height: h, rx: Math.min(1, barW / 4),
+        }, strip);
+      });
+
       // Hover layer: crosshair + dot snapped to the nearest game.
-      const cross = svgEl("line", { class: "crosshair", y1: m.t, y2: H - m.b, visibility: "hidden" }, svg);
+      const cross = svgEl("line", { class: "crosshair", y1: m.t, y2: plotBottom + 14, visibility: "hidden" }, svg);
       const hoverDot = svgEl("circle", { class: "dot", r: 4.5, visibility: "hidden" }, svg);
       const hit = svgEl("rect", {
         x: m.l - 6, y: 0, width: W - m.l - m.r + 12, height: H, fill: "transparent", style: "cursor:pointer",
@@ -1112,9 +1161,7 @@
       const upTo = completed.slice(0, idx + 1);
       const gpThen = upTo.filter(x => x.played).length;
       const ptsThen = g.total_points_to_date;
-      const paceThen = gpThen
-        ? Math.round(ptsThen + ptsThen / gpThen * (allGames.length - upTo.length))
-        : null;
+      const paceThen = gpThen ? Math.round(projectAt(allGames, idx + 1)) : null;
 
       const won = g.oilers_score > g.opponent_score;
       const extraTime = g.decided_in && g.decided_in !== "REG" ? `<small>${g.decided_in}</small>` : "";
