@@ -9,10 +9,13 @@ Live site: <https://pzelnip.github.io/connor_watch/>
 The page shows:
 
 - Projected goals, assists and points over the 84-game season
+- Points banked toward 200, with the projected finish marked on the same bar,
+  and the per-game pace he needs to reach 200 next to his actual pace
+- A sticky copy of the projection that stays in view once the hero scrolls away
 - Current and best point streaks
 - The Oilers' next game
 - His actual point total at the halfway mark (game 42), once it's reached
-- A chart of the projection after each game
+- A chart of the projection after each game, with a per-game result strip beneath it
 - Where the projection ranks among the best single seasons in NHL history
 - A game-by-game log, with a strip of every game coloured by points
 
