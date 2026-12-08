@@ -21,10 +21,14 @@ PAGE = """<head>
 </head>
 <div class="big" id="proj-points">–</div>
 <div class="sb-sub" id="hero-note"></div>
+<section class="card halfway" id="halfway" hidden>
 """
 
+HALFWAY_HIDDEN = '<section class="card halfway" id="halfway" hidden>'
+HALFWAY_SHOWN = '<section class="card halfway" id="halfway">'
+
 SUMMARY = {"points": 30, "gp": 12, "remaining": 70, "total": 84,
-           "missed": 2, "projected": 205}
+           "completed": 14, "missed": 2, "projected": 205}
 
 
 class JsRoundTest(unittest.TestCase):
@@ -44,7 +48,8 @@ class SummarizeTest(unittest.TestCase):
     def test_missed_games_counted_apart_from_gp(self):
         games = [played(1, 1), MISSED, played(0, 2), MISSED] + [UPCOMING] * 4
         self.assertEqual(prerender.summarize(games), {
-            "points": 4, "gp": 2, "remaining": 4, "total": 8, "missed": 2,
+            "points": 4, "gp": 2, "remaining": 4, "total": 8, "completed": 4,
+            "missed": 2,
             "projected": 12,  # 4 + 4 / 2 * 4
         })
 
@@ -69,26 +74,51 @@ class RenderTest(unittest.TestCase):
 
     def test_note_singular_and_no_missed(self):
         s = {"points": 1, "gp": 1, "remaining": 0, "total": 1,
-             "missed": 0, "projected": 1}
+             "completed": 1, "missed": 0, "projected": 1}
         out = prerender.render(PAGE, s)
         self.assertIn('id="hero-note">1 point in 1 game played (1.00 per game)'
                       ' · 0 of 1 game remaining</div>', out)
 
+    def test_halfway_card_hidden_until_game_42(self):
+        out = prerender.render(PAGE, {**SUMMARY, "completed": 41})
+        self.assertIn(HALFWAY_HIDDEN, out)
+
+    def test_halfway_card_shown_from_game_42(self):
+        for completed in (42, 84):
+            with self.subTest(completed=completed):
+                out = prerender.render(PAGE, {**SUMMARY, "completed": completed})
+                self.assertIn(HALFWAY_SHOWN, out)
+                self.assertNotIn(HALFWAY_HIDDEN, out)
+
+    def test_halfway_card_already_shown(self):
+        # Running twice on the same file (or on a page already shown) is fine.
+        page = PAGE.replace(HALFWAY_HIDDEN, HALFWAY_SHOWN)
+        self.assertIn(HALFWAY_SHOWN, prerender.render(page, {**SUMMARY, "completed": 50}))
+        self.assertIn(HALFWAY_HIDDEN, prerender.render(page, SUMMARY))
+
     def test_missing_pattern_exits(self):
         for target in ('id="proj-points"', 'id="hero-note"', 'name="description"',
-                       'property="og:description"', 'property="og:title"'):
+                       'property="og:description"', 'property="og:title"',
+                       'id="halfway"'):
             with self.subTest(missing=target):
                 page = PAGE.replace(target, 'id="something-else"')
                 with self.assertRaises(SystemExit):
                     prerender.render(page, SUMMARY)
 
     def test_real_page_still_matches(self):
-        # Only protects the five prerender patterns against edits to the page.
+        # Only protects the prerender patterns against edits to the page.
         with open(INDEX_HTML, encoding="utf-8") as f:
             page = f.read()
         out = prerender.render(page, SUMMARY)
         self.assertIn('<div class="big" id="proj-points">205</div>', out)
         self.assertIn('content="Connor Watch: on pace for 205 points"', out)
+        self.assertIn(HALFWAY_HIDDEN, out)
+        out = prerender.render(page, {**SUMMARY, "completed": 42})
+        self.assertIn(HALFWAY_SHOWN, out)
+        # Same halfway game as the page's script.
+        self.assertIn("const HALFWAY = SEASON_GAMES / 2;", page)
+        self.assertIn("const SEASON_GAMES = 84;", page)
+        self.assertEqual(prerender.HALFWAY, 84 // 2)
 
 
 if __name__ == "__main__":

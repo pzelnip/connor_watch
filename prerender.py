@@ -4,9 +4,11 @@
 The page computes everything in JavaScript after fetching games.json, so on
 first paint the hero shows a dash and link previews (Slack, iMessage, social)
 only see a generic description. This fills in the hero number, the line under
-it, and the Open Graph / description tags from games.json. The page's script
-still recomputes and overwrites the hero on load, so it stays authoritative;
-this only seeds the first paint and the link preview.
+it, and the Open Graph / description tags from games.json. Once game 42 is
+done it also unhides the halfway card, so that card's space is held from the
+first paint. The page's script still recomputes and overwrites the hero on
+load, so it stays authoritative; this only seeds the first paint and the link
+preview.
 
 Uses the same formula as project() in docs/core.js: points so far plus his
 per-game rate over every remaining scheduled game.
@@ -21,6 +23,9 @@ import os
 import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# The page shows its "At the halfway mark" card once this many games are done
+# (HALFWAY in index.html).
+HALFWAY = 42
 
 
 def js_round(x):
@@ -38,7 +43,8 @@ def summarize(games):
     remaining = len(games) - len(completed)
     projected = js_round(points + points / gp * remaining)
     return {"points": points, "gp": gp, "remaining": remaining,
-            "total": len(games), "missed": len(completed) - gp,
+            "total": len(games), "completed": len(completed),
+            "missed": len(completed) - gp,
             "projected": projected}
 
 
@@ -70,6 +76,13 @@ def render(page, s):
                lambda m: f"{m[1]}{proj}{m[2]}", page)
     page = sub(r'(<div class="sb-sub" id="hero-note">)[^<]*(</div>)',
                lambda m: f"{m[1]}{html.escape(note)}{m[2]}", page)
+    # Show the halfway card from the first paint once it has something to
+    # show, so it doesn't push the page down when the script fills it in.
+    # A count only: unlike the next-game card, nothing here depends on the
+    # viewer's time zone.
+    page = sub(r'(<section class="card halfway" id="halfway")( hidden)?>',
+               lambda m: m[1] + ("" if s["completed"] >= HALFWAY else " hidden") + ">",
+               page)
     for attr, value in (('name="description"', desc),
                         ('property="og:description"', desc),
                         ('property="og:title"', f"Connor Watch: on pace for {proj} points")):
