@@ -30,19 +30,51 @@ The page loads `games.json` with `fetch`, so it needs to be served over HTTP
 
 This serves `docs/` at <http://localhost:9297> and opens it in your browser.
 
+## Tests
+
+`.tool-versions` sets the Node and Python versions, for both local runs (via
+[asdf](https://asdf-vm.com/)) and CI. Set them up once from the repository
+root:
+
+```sh
+asdf plugin add nodejs && asdf install
+```
+
+Then run the tests from anywhere:
+
+```sh
+./run_tests.sh
+```
+
+The Python tests (`tests/test_*.py`) cover `scrape.py`, `prerender.py` and the
+page's structure, and use only the standard library. The JavaScript tests
+(`tests/js/*.test.js`) cover the pure functions in `docs/core.js` with Node's
+built-in test runner, so there's nothing to `npm install`. If Node isn't set
+up, `run_tests.sh` runs the Python tests and says it skipped the rest.
+
+The code that draws the page itself isn't covered by the tests, so check it by
+hand with `./dev_server.sh`.
+
 ## Deployment
 
-Every push to `main` deploys `docs/` to GitHub Pages via
-[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). The workflow
-replaces the `__GIT_SHA__` placeholder in the page footer with a link to the
-deployed commit, then runs `prerender.py`. That writes the current projection
+Every push to `main` runs the tests, then deploys `docs/` to GitHub Pages only
+if they pass, via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
+Pull requests and pushes to other branches run the tests too
+([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). A failing test
+on `main` blocks every deploy, including data updates, until it's fixed.
+
+The deploy replaces the `__GIT_SHA__` placeholder in the page footer with a
+link to the deployed commit, and the `__BUILD__` placeholder in the `core.js`
+URL with the commit's short SHA, so browsers don't pair a new page with a
+cached `core.js`. It then runs `prerender.py`. That writes the current projection
 from `games.json` into the page's hero and its description and Open Graph tags,
 so the number shows before the script runs and link previews (Slack, iMessage,
 social) say what he's on pace for. The page's script still recomputes it on
 load.
 
-If the `SLACK_WEBHOOK_URL` repository secret is set, both successful and failed
-deploys post a notification to that Slack channel.
+If the `SLACK_WEBHOOK_URL` repository secret is set, each run posts one
+notification to that Slack channel: success, or failure if either the tests or
+the deploy failed.
 
 ## Updating the data
 
@@ -67,16 +99,21 @@ access to the repo:
 
 ## Files
 
-| File                           | What it is                                    |
-| ------------------------------ | --------------------------------------------- |
-| `docs/index.html`              | The whole site: markup, styles and JavaScript |
-| `docs/games.json`              | Per-game data written by `scrape.py`          |
-| `docs/logos/`                  | Team logos (light and dark variants)          |
-| `scrape.py`                    | Fetches the data from the NHL API             |
-| `update.sh`                    | Scrapes, then commits and pushes any changes  |
-| `prerender.py`                 | Bakes the projection into the page at deploy  |
-| `dev_server.sh`                | Serves the site locally                       |
-| `.github/workflows/deploy.yml` | Deploys `docs/` to GitHub Pages               |
+| File                           | What it is                                         |
+| ------------------------------ | -------------------------------------------------- |
+| `docs/index.html`              | The site: markup, styles and the page's JavaScript |
+| `docs/core.js`                 | Pure functions shared by the page and the tests    |
+| `docs/games.json`              | Per-game data written by `scrape.py`               |
+| `docs/logos/`                  | Team logos (light and dark variants)               |
+| `scrape.py`                    | Fetches the data from the NHL API                  |
+| `update.sh`                    | Scrapes, then commits and pushes any changes       |
+| `prerender.py`                 | Bakes the projection into the page at deploy       |
+| `dev_server.sh`                | Serves the site locally                            |
+| `run_tests.sh`                 | Runs the Python and JavaScript tests               |
+| `tests/`                       | Python tests, and JavaScript tests in `tests/js/`  |
+| `.tool-versions`               | Node and Python versions, for asdf and CI          |
+| `.github/workflows/tests.yml`  | Runs the tests on pull requests and branch pushes  |
+| `.github/workflows/deploy.yml` | Tests, then deploys `docs/` to GitHub Pages        |
 
 ### `games.json` keys
 

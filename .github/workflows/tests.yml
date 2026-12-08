@@ -1,0 +1,38 @@
+name: Tests
+
+# Runs on pull requests and on pushes to any branch but main. On main,
+# deploy.yml calls this workflow itself and deploys only if it passes.
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Both read asdf's .tool-versions, so CI uses the versions pinned for
+      # local runs.
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .tool-versions
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .tool-versions
+
+      - name: Python tests
+        run: python3 -m unittest discover -s tests -t . -v
+
+      - name: JavaScript tests in several time zones
+        run: |
+          for tz in America/Edmonton America/Vancouver Europe/London Asia/Tokyo; do
+            echo "== TZ=$tz"
+            TZ=$tz node --test tests/js/*.test.js
+          done

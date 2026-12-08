@@ -503,7 +503,13 @@
   </footer>
 </main>
 
+<!-- deploy.yml stamps the version below with the commit's short SHA, so each
+     deploy fetches a fresh core.js rather than a cached one from an older one. -->
+<script src="core.js?v=__BUILD__"></script>
 <script>
+  // Pure helpers from core.js (shared with the Node tests).
+  const { plural, project, projectAt } = Core;
+
   const SEASON_GAMES = 84;
   const HALFWAY = SEASON_GAMES / 2; // game 42
 
@@ -640,27 +646,12 @@
   let gp = 0;          // games he actually played
   let remaining = 0;   // Oilers games left on the schedule
 
-  // Current total plus his per-game rate over every remaining game.
-  // Games he already missed count as zero; they can't be made up.
-  function project(current) {
-    return current + (gp ? current / gp : 0) * remaining;
-  }
-
-  // The same projection as it stood after the first `n` completed games.
-  // The chart and the game log use it to label each game's "pace after".
-  function projectAt(games, n) {
-    const played = games.slice(0, n).filter(g => g.played);
-    if (!played.length) return 0;
-    const pts = played.reduce((s, g) => s + g.goals + g.assists, 0);
-    return pts + pts / played.length * (games.length - n);
-  }
-
   function card(title, current) {
     const perGame = gp ? current / gp : 0;
     return `
       <div class="card">
         <h2>${title}</h2>
-        <div class="proj">${Math.round(project(current))}</div>
+        <div class="proj">${Math.round(project(current, gp, remaining))}</div>
         <dl>
           <dt>So far</dt><dd>${current}</dd>
           <dt>Per game</dt><dd>${perGame.toFixed(2)}</dd>
@@ -1083,9 +1074,6 @@
     return `<img src="logos/${abbrev}_dark.svg" alt="${alt}" title="${alt}">`;
   }
 
-  // "1 Goal" vs "0 Goals" / "2 Goals".
-  const plural = (n, word) => (n === 1 ? word : `${word}s`);
-
   // Intl formatters are costly to build and fmtDate runs once per log option,
   // tooltip and label, so keep one per set of options.
   const dateFormats = new Map();
@@ -1255,7 +1243,7 @@
     const assists = played.reduce((s, g) => s + g.assists, 0);
     const points = goals + assists;
     const perGame = gp ? points / gp : 0;
-    const projPoints = Math.round(project(points));
+    const projPoints = Math.round(project(points, gp, remaining));
 
     document.getElementById("proj-points").textContent = projPoints;
     document.getElementById("hero-note").textContent =
@@ -1322,8 +1310,8 @@
       season: "2026–27",
       logo: "EDM",
       gp: gp + remaining,
-      g: Math.round(project(goals)),
-      a: Math.round(project(assists)),
+      g: Math.round(project(goals, gp, remaining)),
+      a: Math.round(project(assists, gp, remaining)),
       pts: projPoints,
       projected: true,
     };

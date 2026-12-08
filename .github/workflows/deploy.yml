@@ -15,7 +15,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
   build-and-deploy:
+    needs: tests
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -28,6 +32,9 @@ jobs:
           SHA=$(git rev-parse --short HEAD)
           LINK="<a href=\"https://github.com/pzelnip/connor_watch/commit/${SHA}\" target=\"_blank\" rel=\"noopener noreferrer\">${SHA}</a>"
           sed -i "s|__GIT_SHA__|${LINK}|g" docs/*.html
+          # Version the core.js URL so browsers don't pair this page with a
+          # cached core.js from an earlier deploy.
+          sed -i "s|__BUILD__|${SHA}|g" docs/*.html
 
       - name: Prerender the projection into the page
         run: python3 prerender.py
@@ -41,12 +48,18 @@ jobs:
       - uses: actions/deploy-pages@v4
         id: deployment
 
+  # One job posts the result, so each run sends exactly one message, including
+  # when the tests fail and build-and-deploy never runs.
+  notify:
+    needs: [tests, build-and-deploy]
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Notify Slack on success or failure
-        if: success() || failure()
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          STATUS: ${{ job.status }}
+          STATUS: ${{ contains(needs.*.result, 'failure') && 'failure' || 'success' }}
           SITE_URL: https://pzelnip.github.io/connor_watch/
           # Slack member ID (e.g. U0123ABCD) so webhook messages trigger a real @-mention
           SLACK_USER_ID: ${{ vars.SLACK_USER_ID }}

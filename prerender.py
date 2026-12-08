@@ -8,7 +8,7 @@ it, and the Open Graph / description tags from games.json. The page's script
 still recomputes and overwrites the hero on load, so it stays authoritative;
 this only seeds the first paint and the link preview.
 
-Uses the same formula as project() in index.html: points so far plus his
+Uses the same formula as project() in docs/core.js: points so far plus his
 per-game rate over every remaining scheduled game.
 
 Usage: python3 prerender.py [--html docs/index.html] [--games docs/games.json]
