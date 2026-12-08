@@ -139,15 +139,25 @@
     line-height: 1; letter-spacing: 0.03em; margin: 4px 0; color: var(--orange);
   }
   .sb-sub { color: var(--muted); font-size: .92rem; margin: 0 0 14px; text-wrap: balance; }
-  .goal-track { height: 8px; background: var(--blue-deep); border-radius: 999px; overflow: hidden; }
-  .goal-bar {
-    height: 100%; width: 0%; background: var(--orange); border-radius: 999px;
+  .goal-track { position: relative; height: 8px; background: var(--blue-deep); border-radius: 999px; overflow: hidden; }
+  /* Two fills: points banked (solid) and where the pace projects the total (faded). */
+  .goal-bar, .goal-proj {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 0%; border-radius: 999px;
     transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
   }
+  .goal-bar { background: var(--orange); z-index: 1; }
+  .goal-proj { background: var(--orange); opacity: .32; }
   .goal-caption {
-    display: flex; justify-content: space-between; margin-top: 6px;
-    color: var(--muted); font-size: .82rem;
+    display: flex; justify-content: space-between; gap: 8px; margin-top: 6px;
+    color: var(--muted); font-size: .82rem; white-space: nowrap;
   }
+  .goal-caption .sw {
+    display: inline-block; width: 8px; height: 8px; margin-right: 5px;
+    border-radius: 2px; background: var(--orange); vertical-align: -1px;
+  }
+  .goal-caption .sw.ghost { opacity: .32; }
+  .sb-chase { margin: 12px 0 0; color: var(--muted); font-size: .86rem; text-wrap: balance; }
+  .sb-chase b { color: var(--text); font-variant-numeric: tabular-nums; }
 
   /* ---------- Cards ---------- */
   .card {
@@ -396,9 +406,15 @@
       <div class="big" id="proj-points">–</div>
       <div class="sb-sub" id="hero-note"></div>
       <div class="goal-track" role="progressbar" aria-label="Points toward 200" aria-valuemin="0" aria-valuemax="200" id="goal-track">
+        <div class="goal-proj" id="goal-proj"></div>
         <div class="goal-bar" id="goal-bar"></div>
       </div>
-      <div class="goal-caption"><span id="goal-label"></span><span>200</span></div>
+      <div class="goal-caption">
+        <span><i class="sw" aria-hidden="true"></i><span id="goal-label"></span></span>
+        <span><i class="sw ghost" aria-hidden="true"></i><span id="goal-proj-label"></span></span>
+        <span>200 goal</span>
+      </div>
+      <p class="sb-chase" id="chase"></p>
     </div>
   </section>
 
@@ -1182,16 +1198,40 @@
     document.getElementById("proj-points").textContent = projPoints;
     document.getElementById("hero-note").textContent =
       `${points} ${plural(points, "point")} in ${gp} ${plural(gp, "game")} played` +
-      (missed ? ` (missed ${missed})` : "") +
-      ` · ${remaining} of ${games.length} ${plural(games.length, "game")} remaining` +
-      (projPoints > 200 ? " — on pace for 200+" : "");
+      ` (${perGame.toFixed(2)} per game)` +
+      (missed ? `, missed ${missed}` : "") +
+      ` · ${remaining} of ${games.length} ${plural(games.length, "game")} remaining`;
 
-    // Points banked toward 200 (fills on load).
+    // What it takes to get to 200, next to what he is actually doing.
+    const chase = document.getElementById("chase");
+    if (!remaining) {
+      chase.innerHTML = points >= 215
+        ? `Finished with <b>${points}</b> — a new NHL record.`
+        : points >= 200
+          ? `Finished with <b>${points}</b> — <b>${215 - points}</b> short of Gretzky's 215.`
+          : `Finished with <b>${points}</b> — <b>${200 - points}</b> short of 200.`;
+    } else if (projPoints > 200) {
+      const toRecord = Math.max(215 - points, 0);
+      chase.innerHTML = `On pace for <b>200+</b>. Gretzky's record (215) needs ` +
+        `<b>${toRecord}</b> more in <b>${remaining}</b> ${plural(remaining, "game")} ` +
+        `(<b>${(toRecord / remaining).toFixed(2)}</b> per game).`;
+    } else {
+      const need = 200 - points;
+      chase.innerHTML = `To reach 200 he needs <b>${need}</b> more points in <b>${remaining}</b> ${plural(remaining, "game")} ` +
+        `(<b>${(need / remaining).toFixed(2)}</b> per game, against his <b>${perGame.toFixed(2)}</b>).`;
+    }
+
+    // Points banked toward 200 (solid) and where the pace projects (faded).
     const pct = Math.min(points / 200, 1) * 100;
+    const projPct = Math.min(projPoints / 200, 1) * 100;
     document.getElementById("goal-track").setAttribute("aria-valuenow", Math.min(points, 200));
-    document.getElementById("goal-label").textContent = `${points} pts banked`;
+    document.getElementById("goal-track").setAttribute("aria-label",
+      `${points} of 200 points banked, ${projPoints} projected`);
+    document.getElementById("goal-label").textContent = `${points} banked`;
+    document.getElementById("goal-proj-label").textContent = `${projPoints} projected`;
     requestAnimationFrame(() => requestAnimationFrame(() => {
       document.getElementById("goal-bar").style.width = `${pct}%`;
+      document.getElementById("goal-proj").style.width = `${projPct}%`;
     }));
 
     // The same numbers, kept in view once the hero scrolls away.

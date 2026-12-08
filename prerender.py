@@ -38,7 +38,8 @@ def summarize(games):
     remaining = len(games) - len(completed)
     projected = js_round(points + points / gp * remaining)
     return {"points": points, "gp": gp, "remaining": remaining,
-            "total": len(games), "projected": projected}
+            "total": len(games), "missed": len(completed) - gp,
+            "projected": projected}
 
 
 def plural(n, word):
@@ -48,8 +49,14 @@ def plural(n, word):
 def render(page, s):
     """Return page with the hero and meta tags filled in from summary s."""
     proj = s["projected"]
+    # Keep this in step with the hero-note line that main() writes in index.html,
+    # so the first paint doesn't flash a different string.
     note = (f'{s["points"]} {plural(s["points"], "point")} in {s["gp"]} '
-            f'{plural(s["gp"], "game")} played · {s["remaining"]} of {s["total"]} games remaining')
+            f'{plural(s["gp"], "game")} played '
+            f'({s["points"] / s["gp"]:.2f} per game)'
+            + (f', missed {s["missed"]}' if s["missed"] else '')
+            + f' · {s["remaining"]} of {s["total"]} '
+            f'{plural(s["total"], "game")} remaining')
     desc = (f"Connor McDavid is on pace for {proj} points this season "
             f"({s['points']} in {s['gp']} games). Can he reach 200?")
 
