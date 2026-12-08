@@ -618,7 +618,7 @@
   </footer>
 </main>
 
-<!-- deploy.yml stamps the version below with the commit's short SHA, so each
+<!-- scripts/build.sh stamps the version below with the commit's short SHA, so each
      deploy fetches a fresh core.js rather than a cached one from an older one. -->
 <script src="core.js?v=__BUILD__" defer></script>
 <script>
@@ -1229,7 +1229,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }).join("");
 
     // Season strip: one cell per scheduled game, coloured by points. Completed
-    // games are buttons that open that game below; a small gap marks halfway.
+    // games are buttons that open that game below; a bar in the gap marks halfway.
     const strip = document.getElementById("strip");
     strip.style.setProperty("--n", allGames.length);
     strip.innerHTML = allGames.map((g, i) => {
