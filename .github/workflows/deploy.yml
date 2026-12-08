@@ -27,17 +27,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Stamp git SHA into HTML
-        run: |
-          SHA=$(git rev-parse --short HEAD)
-          LINK="<a href=\"https://github.com/pzelnip/connor_watch/commit/${SHA}\" target=\"_blank\" rel=\"noopener noreferrer\">${SHA}</a>"
-          sed -i "s|__GIT_SHA__|${LINK}|g" docs/*.html
-          # Version the core.js URL so browsers don't pair this page with a
-          # cached core.js from an earlier deploy.
-          sed -i "s|__BUILD__|${SHA}|g" docs/*.html
-
-      - name: Prerender the projection into the page
-        run: python3 prerender.py
+      # Stamps the commit SHA into the page and the core.js URL, then
+      # prerenders the projection. `make preview` runs the same script.
+      - name: Build the page
+        run: scripts/build.sh docs
 
       - uses: actions/configure-pages@v6
 

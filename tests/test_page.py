@@ -7,6 +7,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INDEX_HTML = os.path.join(ROOT, "docs", "index.html")
 DEPLOY_YML = os.path.join(ROOT, ".github", "workflows", "deploy.yml")
+BUILD_SH = os.path.join(ROOT, "scripts", "build.sh")
 CORE_TAG = '<script src="core.js?v=__BUILD__"></script>'
 FONTS_DIR = os.path.join(ROOT, "docs", "fonts")
 SOURCES_MD = os.path.join(FONTS_DIR, "SOURCES.md")
@@ -148,8 +149,14 @@ class DeployTest(unittest.TestCase):
     def test_deploy_stamps_build_placeholder(self):
         # Otherwise the literal placeholder reaches the live site, and browsers
         # could pair a new page with a cached core.js.
-        deploy = read(DEPLOY_YML)
-        self.assertRegex(deploy, r'sed -i "s\|__BUILD__\|\$\{SHA\}\|g" docs/\*\.html')
+        build = read(BUILD_SH)
+        self.assertIn('"s|__BUILD__|${SHA}|g"', build)
+        self.assertIn('"s|__GIT_SHA__|${LINK}|g"', build)
+        self.assertIn('prerender.py', build)
+
+    def test_deploy_runs_build_script(self):
+        # Deploy and `make preview` must apply the same transforms.
+        self.assertRegex(read(DEPLOY_YML), r"run: scripts/build\.sh docs\b")
 
 
 class UnicodeRangeParseTest(unittest.TestCase):

@@ -68,8 +68,18 @@ The `Makefile` wraps the scripts above:
 ```sh
 make test   # run the Python and JavaScript tests
 make run    # serve the site locally and open it in a browser
+make preview  # serve a deploy-like build (SHA stamped, prerendered) on port 9298
+make build DIR=path  # apply the deploy transforms to a copy of docs/ in place
 make clean  # remove __pycache__, *.pyc and .DS_Store files
 ```
+
+`make run` serves `docs/` as it is in the repo, so the footer shows
+`__GIT_SHA__` and the hero waits for the script. `make preview` copies `docs/`
+to a temporary directory, applies the same transforms as the deploy
+(`scripts/build.sh`) and serves the copy, so you can check deploy-time changes
+before they reach `main`. To audit a page, run
+`scripts/lighthouse.sh URL NAME [desktop]`: it installs a pinned Lighthouse in
+a temporary directory and writes `lighthouse-reports/NAME.json` and `.html`.
 
 Run `make` with no target to list them.
 
@@ -81,9 +91,9 @@ Pushes to other branches run the tests too, and pull requests show that result
 ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). A failing test
 on `main` blocks every deploy, including data updates, until it's fixed.
 
-The deploy replaces the `__GIT_SHA__` placeholder in the page footer with a
-link to the deployed commit, and the `__BUILD__` placeholder in the `core.js`
-URL with the commit's short SHA, so browsers don't pair a new page with a
+The deploy runs [`scripts/build.sh docs`](scripts/build.sh), which replaces
+the `__GIT_SHA__` placeholder in the page footer with a link to the deployed
+commit, and the `__BUILD__` placeholder in the `core.js` URL with the commit's short SHA, so browsers don't pair a new page with a
 cached `core.js`. It then runs `prerender.py`. That writes the current projection
 from `games.json` into the page's hero and its description and Open Graph tags,
 so the number shows before the script runs and link previews (Slack, iMessage,
