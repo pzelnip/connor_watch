@@ -78,6 +78,7 @@
     --blue-mid: #0a2c5e;
     --blue-light: #123a78;
     --orange: #ff4c00;
+    --orange-text-bg: #c94210; /* white text on it is 4.92:1; --orange is only 3.34:1 */
     --orange-hot: #ff7a2e;
     --white: #ffffff;
     --ice-soft: #9fb4d3;
@@ -292,7 +293,7 @@
     border: 0; background: none; color: var(--muted); cursor: pointer;
     font: 600 .85rem var(--font-body); padding: 4px 14px; border-radius: 999px;
   }
-  .toggle button[aria-pressed="true"] { background: var(--orange); color: var(--white); }
+  .toggle button[aria-pressed="true"] { background: var(--orange-text-bg); color: var(--white); }
 
   /* ---------- Chart ---------- */
   .chart-card { position: relative; padding: 12px 8px 4px; }
@@ -366,7 +367,7 @@
     display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
     font-size: .68rem; font-style: normal; font-weight: 700;
     letter-spacing: .06em; text-transform: uppercase; vertical-align: 1px;
-    background: var(--orange); color: var(--white);
+    background: var(--orange-text-bg); color: var(--white);
   }
 
   /* ---------- Game log ---------- */
@@ -385,7 +386,8 @@
   .gl-top img { display: block; width: 66px; height: 44px; }
   .gl-opp { font-size: 1.15rem; font-weight: 700; }
   .gl-opp .badge { margin-left: 10px; }
-  /* Light on dark, unlike the orange and .behind badges: 8.9:1 contrast. */
+  /* Dark text (--blue-deep) on a light background (--ice-soft): 8.9:1 contrast,
+     unlike the orange (4.92:1) and .behind (11:1) badges, which are white text. */
   .badge.provisional { background: var(--ice-soft); color: var(--blue-deep); }
   .gl-meta { color: var(--muted); font-size: .88rem; }
   .gl-result {
