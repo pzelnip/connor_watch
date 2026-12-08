@@ -158,10 +158,12 @@ the log.
 | `docs/core.js`                 | Pure functions shared by the page and the tests    |
 | `docs/games.json`              | Per-game data written by `scrape.py`               |
 | `docs/logos/`                  | Team logos (light and dark variants)               |
+| `docs/fonts/`                  | Self-hosted fonts, their licenses and `SOURCES.md` |
 | `scrape.py`                    | Fetches the data from the NHL API                  |
 | `update.sh`                    | Scrapes, then commits and pushes any changes       |
 | `prerender.py`                 | Bakes the projection into the page at deploy       |
 | `dev_server.sh`                | Serves the site locally                            |
+| `scripts/fetch_fonts.sh`       | Re-downloads the fonts; `--refresh` gets new ones  |
 | `run_tests.sh`                 | Runs the Python and JavaScript tests               |
 | `tests/`                       | Python tests, and JavaScript tests in `tests/js/`  |
 | `.tool-versions`               | Node and Python versions, for asdf and CI          |
@@ -195,6 +197,10 @@ left out.
 ## License
 
 The code and data in this repo are released under [CC0](LICENSE).
+
+The fonts in `docs/fonts/` (Bebas Neue, Barlow and Barlow Condensed) are not
+covered by that license: they're under the SIL Open Font License, Version 1.1.
+See the `*-OFL.txt` files there, and `SOURCES.md` for where each file came from.
 
 The team logos in `docs/logos/` are trademarks of the NHL and its teams and are not
 covered by that license. This is an unofficial fan site and is not affiliated
