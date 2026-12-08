@@ -679,6 +679,8 @@
   // Fill in everything derivable so the rest of the page sees full objects:
   //   completed: false for upcoming games (no score yet)
   //   goals/assists: 0 for a missed game, null for an upcoming one
+  // Each game's `id` (the NHL game id) is for scrape.py's checks; the page
+  // ignores it.
   // Short keys in games.json → names used throughout this page.
   const KEYS = {
     oppon: "opponent_abbrev", home: "home_game",

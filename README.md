@@ -89,13 +89,66 @@ It only uses the Python standard library. It downloads the Oilers' schedule and
 McDavid's game log, then writes one entry per regular-season game. Upcoming games
 are placeholders until they're played.
 
-To automate it, `update.sh` pulls, runs the scraper, and commits and pushes
-`games.json` only if it changed. It's meant for cron on a machine with push
-access to the repo:
+### The guard against bad data
+
+Before writing, `scrape.py` compares the new games with the file it would
+replace. If anything looks wrong it prints every reason, leaves `games.json`
+(and so the live site) as it was, and exits with status 1. The file is also
+written atomically, so a crash never leaves it half-written.
+
+Refused even with `--force`:
+
+- fewer than 40 games (no real season is that short), including none
+- a game with no `id`, or two games with the same `id`
+
+Refused unless `--force`:
+
+- the old file is missing, doesn't parse, or has fewer than 80 games
+- fewer games, fewer played games or fewer total points than before
+- a game that was completed before is missing or no longer completed
+- every game he played is tentative (none from the game log yet)
+- more than 3 tentative games, or more than 1 new tentative game
+- more than 1 new missed game
+- the old file has no game `id`s, so games can't be matched
+
+After checking the reasons by hand, write the data anyway with:
+
+```sh
+./update.sh --force   # or: python3 scrape.py --force
+```
+
+then look over the commit it pushes with `git show`. Stat corrections that take
+a point away are an example of a real change that needs this.
+
+**Season rollover:** once the new schedule is published, change the `--season`
+default in `scrape.py`. The first run is refused because last season's
+completed games are gone; run `./update.sh --force` once. Before the schedule is
+published, even `--force` is refused, because there are too few games.
+
+### Running it from cron
+
+`update.sh` pulls, runs the scraper, and commits and pushes `games.json` only if
+it changed. Any arguments are passed to `scrape.py`. It's meant for cron on a
+machine with push access to the repo:
 
 ```cron
 17 * * * * /path/to/connor_watch/update.sh >> /path/to/update.log 2>&1
 ```
+
+If the scraper refuses or fails, `update.sh` exits with status 1 and the
+reasons go to the log (and cron's mail, if `MAILTO` is set). If the
+`SLACK_WEBHOOK_URL` environment variable is set, it also posts an alert to
+Slack: once per outage, and again when updates resume. It remembers an alert
+was sent with an `.update-failing` file, which git ignores; if the post fails,
+the next run tries again. Set the URL on the cron line or in a file outside the
+repo, never in the repo itself:
+
+```cron
+17 * * * * SLACK_WEBHOOK_URL=https://hooks.slack.com/... /path/to/connor_watch/update.sh >> /path/to/update.log 2>&1
+```
+
+A failing `git pull` or `git push` stops the script too, but only shows up in
+the log.
 
 ## Files
 
@@ -112,6 +165,7 @@ access to the repo:
 | `run_tests.sh`                 | Runs the Python and JavaScript tests               |
 | `tests/`                       | Python tests, and JavaScript tests in `tests/js/`  |
 | `.tool-versions`               | Node and Python versions, for asdf and CI          |
+| `.gitignore`                   | Ignores the update alert marker and `__pycache__/` |
 | `.github/workflows/tests.yml`  | Runs the tests on pull requests and branch pushes  |
 | `.github/workflows/deploy.yml` | Tests, then deploys `docs/` to GitHub Pages        |
 
@@ -123,6 +177,7 @@ left out.
 
 | Key                      | Meaning                                                       |
 | ------------------------ | ------------------------------------------------------------- |
+| `id`                     | NHL game id                                                   |
 | `date`                   | Game date (`YYYY-MM-DD`)                                      |
 | `start`                  | Puck drop in UTC (ISO 8601)                                   |
 | `oppon`                  | Opponent's 3-letter abbreviation                              |

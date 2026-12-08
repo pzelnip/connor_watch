@@ -8,22 +8,29 @@ games.json holds only raw per-game facts; anything derivable is computed in
 index.html (game number = list position, full team names, running points
 total). Keys are omitted rather than set to null/default:
 
-  upcoming game:  date, start (UTC), oppon, home, played=false
+  upcoming game:  id, date, start (UTC), oppon, home, played=false
   completed game: + edm_score, opp_score, ot ("OT"/"SO" only)
   played game:    + played=true, g, a, sog, +/-, toi, ppp
   tentative game: + tentative=true; stats taken from the game's box score
                   because his game log hasn't caught up yet (no ppp, which
                   the box score lacks). Replaced once the log has the game.
 
-Key glossary: start = puck drop in UTC (ISO 8601), oppon = opponent
+Key glossary: id = NHL game id, start = puck drop in UTC (ISO 8601), oppon = opponent
 abbreviation, home = home game, g/a = goals/assists, sog = shots on goal,
 toi = time on ice, ppp = power-play points.
 
-Usage: python3 scrape.py [--season 20262027] [--out docs/games.json]
+Before writing, the new games are checked against the file being replaced
+(see check_games). If the check refuses them, the old file is left as it was
+and the script exits with status 1. --force skips the checks that can be
+overridden, after a person has looked at the reasons.
+
+Usage: python3 scrape.py [--season 20262027] [--out docs/games.json] [--force]
 """
 import argparse
 import json
 import os
+import sys
+import tempfile
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
@@ -38,6 +45,14 @@ BOXSCORE_URL = "https://api-web.nhle.com/v1/gamecenter/{game_id}/boxscore"
 # the box score) is treated as not finished yet, rather than as a game he
 # missed.
 LOG_LAG = timedelta(hours=12)
+
+# An old file with fewer games than this isn't a usable comparison point.
+MIN_GAMES = 80
+# Fewer games than this is refused even with --force. It's below any real
+# season (the shortest recent ones were 48 and 56 games).
+HARD_MIN_GAMES = 40
+# Most tentative (box-score) games allowed at once.
+MAX_TENTATIVE = 3
 
 
 def fetch_json(url):
@@ -95,6 +110,7 @@ def build_games(schedule, game_log, now=None, boxscore=fetch_boxscore_stats):
             s = boxscore(g["id"])
             from_boxscore = s is not None
         game = {
+            "id": g["id"],
             "date": g["gameDate"],
             "start": g["startTimeUTC"],
             "oppon": them["abbrev"],
@@ -129,21 +145,170 @@ def build_games(schedule, game_log, now=None, boxscore=fetch_boxscore_stats):
     return games, tentative, pending
 
 
+def read_old(path):
+    """The games in the existing file, as (games, problem). problem is None
+    if the file is a {"games": [...]} object, otherwise a reason it can't be
+    used (and games is []). check_games also treats a file with too few games
+    as unusable."""
+    try:
+        with open(path) as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return [], "it is missing"
+    except (OSError, ValueError) as e:
+        return [], f"it doesn't parse ({e})"
+    games = data.get("games") if isinstance(data, dict) else None
+    if not isinstance(games, list) or not all(isinstance(g, dict) for g in games):
+        return [], 'it is not a {"games": [...]} object'
+    return games, None
+
+
+def _summary(games):
+    completed = [g for g in games if "edm_score" in g]
+    played = [g for g in completed if g.get("played")]
+    return {
+        "games": len(games),
+        "completed": completed,
+        "played": len([g for g in games if g.get("played")]),
+        "points": sum(g.get("g", 0) + g.get("a", 0)
+                      for g in games if g.get("played")),
+        "tentative": len([g for g in games if g.get("tentative")]),
+        "missed": len(completed) - len(played),
+        "official": len([g for g in played if not g.get("tentative")]),
+        "played_completed": len(played),
+    }
+
+
+def check_games(new, old, old_problem=None):
+    """Reasons not to replace the old games with the new ones, as
+    (always, overridable): the first list is refused even with --force, the
+    second unless --force. Both empty means the new games are fine to write.
+
+    old is the old file's games and old_problem why it can't be used (from
+    read_old). An unusable old file is compared as an empty season.
+    """
+    always, overridable = [], []
+
+    if len(new) < HARD_MIN_GAMES:
+        always.append(f"too few games: {len(new)} (fewer than "
+                      f"HARD_MIN_GAMES = {HARD_MIN_GAMES})")
+    ids = [g.get("id") for g in new]
+    missing = [i for i, game_id in enumerate(ids) if game_id is None]
+    if missing:
+        always.append(f"missing id: {len(missing)} game(s), first is game "
+                      f"{missing[0] + 1}")
+    seen, dupes = set(), set()
+    for game_id in ids:
+        if game_id is not None:
+            if game_id in seen:
+                dupes.add(game_id)
+            seen.add(game_id)
+    if dupes:
+        always.append(f"duplicate id: {', '.join(map(str, sorted(dupes)))}")
+
+    if old_problem is None and len(old) < MIN_GAMES:
+        old_problem = (f"it has {len(old)} games (fewer than "
+                       f"MIN_GAMES = {MIN_GAMES})")
+    if old_problem is not None:
+        old = []
+        overridable.append(f"old file unusable: {old_problem}")
+        if len(new) < MIN_GAMES:
+            overridable.append(f"old file unusable and too few games: {len(new)} "
+                               f"(fewer than MIN_GAMES = {MIN_GAMES})")
+
+    n, o = _summary(new), _summary(old)
+    if n["games"] < o["games"]:
+        overridable.append(f"fewer games: {n['games']}, was {o['games']}")
+
+    old_ids_missing = sum(1 for g in old if g.get("id") is None)
+    if old_ids_missing:
+        overridable.append(
+            f"old file has no ids: {old_ids_missing} of {len(old)} games have "
+            "none, so games can't be matched; check the new file by hand")
+    else:
+        new_completed = {g.get("id") for g in n["completed"]}
+        lost = [g for g in o["completed"] if g["id"] not in new_completed]
+        if lost:
+            overridable.append(
+                f"completed game missing: {len(lost)} game(s) completed in "
+                "the old file are missing or not completed now, first is "
+                f"{lost[0]['date']} vs {lost[0].get('oppon')} (id {lost[0]['id']})")
+
+    if n["played"] < o["played"]:
+        overridable.append(f"fewer played games: {n['played']}, was {o['played']}")
+    if n["points"] < o["points"]:
+        overridable.append(f"lower total points: {n['points']}, was {o['points']}")
+    if n["played_completed"] and not n["official"]:
+        overridable.append(
+            f"no official games: all {n['played_completed']} completed games "
+            "he played are tentative (none came from the game log)")
+    if n["tentative"] > MAX_TENTATIVE or n["tentative"] > o["tentative"] + 1:
+        overridable.append(
+            f"too many tentative games: {n['tentative']}, was {o['tentative']} "
+            f"(at most {MAX_TENTATIVE}, and at most 1 more than before)")
+    if n["missed"] > o["missed"] + 1:
+        overridable.append(
+            f"too many new missed games: {n['missed']}, was {o['missed']} "
+            "(at most 1 more than before)")
+    return always, overridable
+
+
 def write_games(games, path):
-    with open(path, "w") as f:
-        json.dump({"games": games}, f, indent=4, ensure_ascii=False)
-        f.write("\n")
+    """Write games to path atomically: the old file stays whole until the
+    new one is complete, and no temp file is left behind on failure."""
+    folder = os.path.dirname(os.path.abspath(path))
+    tmp = tempfile.NamedTemporaryFile(
+        "w", dir=folder, prefix=".games-", suffix=".tmp", delete=False,
+        encoding="utf-8")
+    try:
+        with tmp:
+            json.dump({"games": games}, tmp, indent=4, ensure_ascii=False)
+            tmp.write("\n")
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        os.chmod(tmp.name, 0o644)
+        os.replace(tmp.name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp.name)
+        except FileNotFoundError:
+            pass
+        raise
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
-def main():
+def main(argv=None):
+    """Fetch, check and write the games. Returns the exit status: 0 if the
+    file was written, 1 if the check refused the new games."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--season", default="20262027")
     ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs", "games.json"))
-    args = ap.parse_args()
+    ap.add_argument("--force", action="store_true",
+                    help="write even if the checks that can be overridden fail")
+    args = ap.parse_args(argv)
 
     log = fetch_json(GAME_LOG_URL.format(pid=PLAYER_ID, season=args.season))["gameLog"]
     schedule = fetch_json(SCHEDULE_URL.format(team=TEAM, season=args.season))["games"]
     games, tentative, pending = build_games(schedule, log)
+
+    old, old_problem = read_old(args.out)
+    always, overridable = check_games(games, old, old_problem)
+    if always or (overridable and not args.force):
+        print(f"Refusing to write {args.out}; it is unchanged:", file=sys.stderr)
+        for reason in always:
+            print(f"  {reason} (refused even with --force)", file=sys.stderr)
+        for reason in overridable:
+            print(f"  {reason}", file=sys.stderr)
+        if overridable and not always:
+            print("Check the data, then rerun with --force to write it anyway.",
+                  file=sys.stderr)
+        return 1
+    for reason in overridable:
+        print(f"--force: skipped check: {reason}", file=sys.stderr)
     write_games(games, args.out)
 
     done = [g for g in games if "edm_score" in g]
@@ -158,7 +323,8 @@ def main():
     for g in pending:
         print(f"{g['date']} vs {g['oppon']} is final but not in the game log yet; "
               "left as upcoming")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -1,5 +1,12 @@
-"""Tests for scrape.build_games, using API-shaped fixtures and no network."""
+"""Tests for scrape.py, using API-shaped fixtures and no network."""
+import contextlib
+import io
+import json
+import os
+import stat
+import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime, timedelta, timezone
 
 import scrape
@@ -83,6 +90,7 @@ class BuildGamesTest(unittest.TestCase):
             [log_entry(1, goals=2, assists=1, shots=6, plus_minus=-1,
                        toi="22:10", ppp=1)])
         self.assertEqual(games, [{
+            "id": 1,
             "date": start.strftime("%Y-%m-%d"),
             "start": iso(start),
             "oppon": "VAN",
@@ -124,6 +132,7 @@ class BuildGamesTest(unittest.TestCase):
         start = NOW + 2 * DAY
         games, tentative, pending, box = build([upcoming(1, start, home=False, opp="SEA")])
         self.assertEqual(games, [{
+            "id": 1,
             "date": start.strftime("%Y-%m-%d"),
             "start": iso(start),
             "oppon": "SEA",
@@ -196,6 +205,321 @@ class BuildGamesTest(unittest.TestCase):
         games, *_ = build(schedule, [log_entry(1), log_entry(2)])
         self.assertEqual([g["start"] for g in games],
                          [iso(NOW - 5 * DAY), iso(NOW - 2 * DAY), iso(NOW + 3 * DAY)])
+
+
+
+# ---- check_games ----
+
+FIRST_ID = 2026020001
+
+
+def game(i, state):
+    """Game i of a season as it appears in games.json. state is "played",
+    "tentative" (played, stats from the box score), "missed" or "upcoming"."""
+    start = NOW + (i - 40) * DAY
+    entry = {"id": FIRST_ID + i, "date": start.strftime("%Y-%m-%d"),
+             "start": iso(start), "oppon": "VAN", "home": True, "played": False}
+    if state == "upcoming":
+        return entry
+    entry.update(edm_score=4, opp_score=2)
+    if state in ("played", "tentative"):
+        entry.update({"played": True, "g": 1, "a": 2, "sog": 5, "+/-": 1,
+                      "toi": "21:30"})
+        if state == "tentative":
+            entry["tentative"] = True
+        else:
+            entry["ppp"] = 1
+    return entry
+
+
+def season(played=40, tentative=0, missed=0, total=84):
+    """A games.json season: missed games, then played, then tentative, then
+    upcoming games to make up `total`."""
+    states = (["missed"] * missed + ["played"] * played
+              + ["tentative"] * tentative)
+    states += ["upcoming"] * (total - len(states))
+    return [game(i, state) for i, state in enumerate(states)]
+
+
+def refused(new, old, force=False, problem=None):
+    """The reasons main() would refuse to write `new` over `old` for."""
+    always, overridable = scrape.check_games(new, old, problem)
+    return always if force else always + overridable
+
+
+class CheckGamesTest(unittest.TestCase):
+    def assertReason(self, reasons, prefix):
+        self.assertTrue(any(r.startswith(prefix) for r in reasons),
+                        f"no {prefix!r} reason in {reasons}")
+
+    def assertOverridable(self, new, old, prefix, problem=None):
+        """Refused for `prefix` without force, and allowed with it."""
+        self.assertReason(refused(new, old, problem=problem), prefix)
+        self.assertEqual(refused(new, old, force=True, problem=problem), [])
+
+    def test_normal_update_passes(self):
+        old = season(played=40)
+        new = season(played=41)
+        new[0]["a"] += 1
+        self.assertEqual(scrape.check_games(new, old), ([], []))
+
+    def test_too_few_games_always_refused(self):
+        for n in (0, scrape.HARD_MIN_GAMES - 1):
+            for force in (False, True):
+                with self.subTest(games=n, force=force):
+                    new = season(played=min(n, 10), total=n)
+                    self.assertReason(refused(new, season(), force), "too few games")
+
+    def test_missing_and_null_id_always_refused(self):
+        for how in ("missing", "null"):
+            new = season()
+            if how == "missing":
+                del new[3]["id"], new[7]["id"]
+            else:
+                new[3]["id"] = new[7]["id"] = None
+            for force in (False, True):
+                with self.subTest(how=how, force=force):
+                    reasons = refused(new, season(), force)
+                    self.assertReason(reasons, "missing id")
+                    self.assertFalse(any(r.startswith("duplicate id") for r in reasons))
+
+    def test_duplicate_id_always_refused(self):
+        new = season()
+        new[5]["id"] = new[4]["id"]
+        for force in (False, True):
+            with self.subTest(force=force):
+                self.assertReason(refused(new, season(), force), "duplicate id")
+
+    def test_unusable_old_files(self):
+        cases = {
+            "missing": None,
+            "unparseable": '{"games": [',
+            "wrong shape": "[]",
+            "no games": '{"games": []}',
+            "truncated": json.dumps({"games": season(total=2)}),
+        }
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in cases.items():
+                path = os.path.join(d, name + ".json")
+                if text is not None:
+                    with open(path, "w") as f:
+                        f.write(text)
+                old, problem = scrape.read_old(path)
+                with self.subTest(old=name):
+                    self.assertOverridable(season(), old, "old file unusable:", problem)
+                    reasons = refused(season(), old, problem=problem)
+                    self.assertFalse(any(r.startswith("old file unusable and")
+                                         for r in reasons))
+                with self.subTest(old=name, new_games=50):
+                    reasons = refused(season(total=50), old, problem=problem)
+                    self.assertReason(reasons, "old file unusable:")
+                    self.assertReason(reasons, "old file unusable and too few games")
+                    self.assertEqual(refused(season(total=50), old, True, problem), [])
+
+    def test_fewer_games(self):
+        self.assertOverridable(season(total=83), season(), "fewer games")
+
+    def test_completed_game_missing(self):
+        new = season()
+        new[10]["id"] = FIRST_ID + 500  # a different game in its place
+        self.assertOverridable(new, season(), "completed game missing")
+        new = season()
+        new[10] = game(10, "upcoming")  # no longer completed
+        self.assertOverridable(new, season(), "completed game missing")
+
+    def test_fewer_played_games(self):
+        new = season()
+        new[39] = game(39, "missed")
+        self.assertOverridable(new, season(), "fewer played games")
+
+    def test_total_points(self):
+        old = season(missed=1, played=38, tentative=1)
+        lost_assist = season(missed=1, played=38, tentative=1)
+        lost_assist[39]["a"] -= 1
+        self.assertOverridable(lost_assist, old, "lower total points")
+        self.assertEqual(scrape.check_games(lost_assist, old)[1],
+                         ["lower total points: 116, was 117"])
+
+        extra_missed = season(missed=1, played=38, tentative=1)
+        extra_missed[40] = game(40, "missed")
+        self.assertEqual(scrape.check_games(extra_missed, old), ([], []))
+
+    def test_no_official_games(self):
+        new = season(played=0, tentative=1)
+        for name, old in (("normal", season()),
+                          ("all tentative", season(played=0, tentative=1)),
+                          ("empty", season(played=0))):
+            with self.subTest(old=name):
+                self.assertOverridable(new, old, "no official games")
+
+    def test_tentative(self):
+        for before, after, ok in ((0, 2, False), (3, 4, False),
+                                  (1, 2, True), (3, 3, True)):
+            with self.subTest(before=before, after=after):
+                old = season(played=40, tentative=before)
+                new = season(played=40, tentative=after)
+                if ok:
+                    self.assertEqual(scrape.check_games(new, old), ([], []))
+                else:
+                    self.assertOverridable(new, old, "too many tentative games")
+
+    def test_missed(self):
+        old = season(played=40)
+        two = season(played=40)
+        two[40], two[41] = game(40, "missed"), game(41, "missed")
+        self.assertOverridable(two, old, "too many new missed games")
+        one = season(played=40)
+        one[40] = game(40, "missed")
+        self.assertEqual(scrape.check_games(one, old), ([], []))
+
+    def test_old_file_without_ids(self):
+        old = season()
+        for g in old:
+            del g["id"]
+        new = season()
+        new[12]["oppon"] = "CGY"
+        self.assertOverridable(new, old, "old file has no ids")
+
+
+# ---- write_games ----
+
+class WriteGamesTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+        self.path = os.path.join(self.dir, "games.json")
+        with open(self.path, "w") as f:
+            f.write("original\n")
+        os.chmod(self.path, 0o600)
+
+    def assertOriginalOnly(self):
+        self.assertEqual(os.listdir(self.dir), ["games.json"])
+        with open(self.path) as f:
+            self.assertEqual(f.read(), "original\n")
+
+    def test_success(self):
+        games = season(total=3)
+        scrape.write_games(games, self.path)
+        self.assertEqual(os.listdir(self.dir), ["games.json"])
+        with open(self.path) as f:
+            self.assertEqual(json.load(f), {"games": games})
+        self.assertEqual(stat.S_IMODE(os.stat(self.path).st_mode), 0o644)
+
+    def test_failure_in_dump(self):
+        with mock.patch.object(scrape.json, "dump", side_effect=ValueError("boom")):
+            with self.assertRaises(ValueError):
+                scrape.write_games(season(total=3), self.path)
+        self.assertOriginalOnly()
+
+    def test_failure_in_replace(self):
+        with mock.patch.object(scrape.os, "replace", side_effect=OSError("boom")):
+            with self.assertRaises(OSError):
+                scrape.write_games(season(total=3), self.path)
+        self.assertOriginalOnly()
+
+
+# ---- main ----
+
+class FakeApi:
+    """Stands in for fetch_json, answering by URL. `box` is his box-score
+    line for every game, or None for box scores that can't be fetched."""
+
+    def __init__(self, schedule, game_log, box=None):
+        self.schedule, self.game_log, self.box = schedule, game_log, box
+
+    def __call__(self, url):
+        if "club-schedule-season/" in url:
+            return {"games": self.schedule}
+        if "game-log/" in url:
+            return {"gameLog": self.game_log}
+        if url.endswith("/boxscore"):
+            if self.box is None:
+                raise OSError("no box score")
+            line = {"playerId": scrape.PLAYER_ID, "goals": 1, "assists": 1,
+                    "sog": 3, "plusMinus": 0, "toi": "20:00"}
+            return {"playerByGameStats": {"homeTeam": {"forwards": [line]}}}
+        raise AssertionError(f"unexpected URL {url}")
+
+
+def api_season(completed=40, total=84):
+    """(schedule, game log) for a season, relative to the real clock: the
+    completed games ended at least a day ago, the rest are in the future."""
+    now = datetime.now(timezone.utc)
+    schedule = []
+    for i in range(total):
+        game_id = FIRST_ID + i
+        if i < completed:
+            schedule.append(sched(game_id, now - (completed - i) * DAY))
+        else:
+            schedule.append(upcoming(game_id, now + (i - completed + 1) * DAY))
+    return schedule, [log_entry(FIRST_ID + i) for i in range(completed)]
+
+
+class MainTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = os.path.join(tmp.name, "games.json")
+        schedule, log = api_season()
+        self.assertEqual(self.run_main(FakeApi(schedule, log), "--force"), 0)
+        self.original = self.read_bytes()
+
+    def read_bytes(self):
+        with open(self.path, "rb") as f:
+            return f.read()
+
+    def run_main(self, api, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(scrape, "fetch_json", api), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = scrape.main(["--out", self.path, *args])
+        self.err = err.getvalue()
+        return code
+
+    def assertRefused(self, api, *args):
+        self.assertEqual(self.run_main(api, *args), 1)
+        self.assertEqual(self.read_bytes(), self.original)
+
+    def test_empty_schedule(self):
+        api = FakeApi([], [])
+        self.assertRefused(api)
+        self.assertRefused(api, "--force")
+        self.assertIn("too few games", self.err)
+
+    def test_unreadable_old_file_with_force_and_short_schedule(self):
+        with open(self.path, "w") as f:
+            f.write('{"games": [')
+        self.original = self.read_bytes()
+        self.assertRefused(FakeApi(*api_season(completed=3, total=3)), "--force")
+
+    def test_empty_game_log(self):
+        schedule, _ = api_season()
+        for name, box, reason in (
+                ("box scores working", {}, "no official games"),
+                ("box scores failing", None, "too many new missed games")):
+            with self.subTest(name):
+                self.assertRefused(FakeApi(schedule, [], box))
+                self.assertIn(reason, self.err)
+
+    def test_completed_game_missing(self):
+        schedule, log = api_season()
+        del schedule[5], log[5]
+        self.assertRefused(FakeApi(schedule, log))
+        self.assertIn("completed game missing", self.err)
+        self.assertEqual(self.run_main(FakeApi(schedule, log), "--force"), 0)
+        self.assertIn("skipped check: completed game missing", self.err)
+        with open(self.path) as f:
+            self.assertEqual(len(json.load(f)["games"]), 83)
+
+    def test_normal_update(self):
+        self.assertEqual(self.run_main(FakeApi(*api_season(completed=41))), 0)
+        self.assertEqual(self.err, "")
+        with open(self.path) as f:
+            games = json.load(f)["games"]
+        self.assertEqual(len(games), 84)
+        self.assertEqual(sum("edm_score" in g for g in games), 41)
+        self.assertTrue(all(isinstance(g.get("id"), int) for g in games))
 
 
 if __name__ == "__main__":
