@@ -432,12 +432,14 @@
   .gl-dnp { margin-top: 16px; padding: 14px; border-radius: 8px; background: var(--blue-deep); color: var(--muted); text-align: center; font-weight: 600; }
 
   /* ---------- Season strip ---------- */
+  /* Wraps into rows of cells at least 24 x 24 px, so each game is a big enough
+     tap target (WCAG 2.2 target size). */
   .strip {
-    display: grid; grid-template-columns: repeat(var(--n, 84), 1fr); gap: 2px;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(24px, 1fr)); gap: 2px;
     margin-bottom: 8px;
   }
   .strip button {
-    padding: 0; border: 0; border-radius: 2px; height: 26px; cursor: pointer;
+    padding: 0; border: 0; border-radius: 2px; height: 24px; cursor: pointer;
     background-color: var(--blue-light); position: relative;
   }
   .strip button[data-p="1"] { background-color: #8a3a1c; }
@@ -454,10 +456,14 @@
   }
   .strip button.dnp { background: repeating-linear-gradient(135deg, var(--blue-light) 0 2px, transparent 2px 5px); }
   .strip button.upcoming { background: none; box-shadow: inset 0 0 0 1px var(--border); cursor: default; }
-  .strip button.half { margin-left: 3px; }
+  /* Halfway: a light bar in the gap before the first second-half game. It takes
+     no space, so the cell stays full size wherever the row wraps. */
+  .strip button.half::before {
+    content: ""; position: absolute; top: 0; bottom: 0; left: -2px; width: 2px;
+    background: var(--ice-soft);
+  }
   .strip button[aria-current="true"] { outline: 2px solid var(--white); outline-offset: 1px; z-index: 1; }
   .strip button:hover:not(.upcoming) { filter: brightness(1.25); }
-  @media (max-width: 560px) { .strip { gap: 1px; } .strip button { height: 20px; border-radius: 1px; } }
   .strip-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ice-faint); font-size: .78rem; margin: 0 0 12px; }
   .strip-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
   .strip-legend [hidden] { display: none; }
