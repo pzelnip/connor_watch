@@ -457,10 +457,11 @@
     </div>
     <div class="table-wrap">
       <table>
+        <caption class="visually-hidden">Best single-season point totals in NHL history</caption>
         <thead>
           <tr>
-            <th>Rank</th><th>Player</th><th>Team</th><th>Season</th>
-            <th class="num">GP</th><th class="num">G</th><th class="num">A</th><th class="num">Pts</th>
+            <th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Team</th><th scope="col">Season</th>
+            <th scope="col" class="num">GP</th><th scope="col" class="num">G</th><th scope="col" class="num">A</th><th scope="col" class="num">Pts</th>
           </tr>
         </thead>
         <tbody id="history-body"></tbody>
@@ -555,6 +556,7 @@
     if (bestOnly) rows = bestPerPlayer(rows);
 
     // Competition ranking: ties share a rank, next rank skips ahead.
+    const keys = [];
     const html = rows.map((r, i) => {
       const rank = rows.findIndex(o => o.pts === r.pts) + 1;
       const tied = rows.filter(o => o.pts === r.pts).length > 1;
@@ -563,12 +565,14 @@
         ? `<a class="player-link" href="${url}" target="_blank" rel="noopener">${r.player}</a>`
         : r.player;
       const name = r.projected ? `${link}<span class="badge">Projected</span>` : link;
+      const key = `${r.player}|${r.season}`;
+      keys.push(key);
       return `
-        <tr data-key="${r.player}|${r.season}"${r.projected ? ' class="projected"' : ""}>
+        <tr data-key="${key}"${r.projected ? ' class="projected"' : ""}>
           <td>${tied ? "T-" : ""}${rank}</td>
           <td>${name}</td>
           <td class="logo-cell">
-            <img class="logo" src="logos/${r.logo}_dark.svg" alt="${r.team}" title="${r.team}">
+            <img class="logo" src="logos/${r.logo}_dark.svg" alt="${r.team}" title="${r.team}" loading="lazy" decoding="async">
           </td>
           <td>${r.season}</td>
           <td class="num">${r.gp}</td>
@@ -577,7 +581,7 @@
           <td class="num pts">${r.pts}</td>
         </tr>`;
     }).join("");
-    swapRows(html);
+    swapRows(html, keys);
   }
 
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -585,7 +589,7 @@
 
   // Animated tbody swap: fade out leaving rows, then FLIP-slide rows present
   // in both views to their new spots while new rows fade in.
-  function swapRows(html) {
+  function swapRows(html, keys) {
     const body = document.getElementById("history-body");
     const wrap = body.closest(".table-wrap");
     const oldRows = [...body.rows];
@@ -594,7 +598,7 @@
     const token = ++swapToken;
     const oldTops = new Map(oldRows.map(tr => [tr.dataset.key, tr.getBoundingClientRect().top]));
     const oldHeight = wrap.offsetHeight;
-    const incoming = new Set([...html.matchAll(/data-key="([^"]*)"/g)].map(m => m[1]));
+    const incoming = new Set(keys);
 
     const fades = oldRows
       .filter(tr => !incoming.has(tr.dataset.key))
