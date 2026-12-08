@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="favicon.png">
 <meta name="description" content="Tracking Connor McDavid's 2026–27 season and his projected point total: can he become the first player since Gretzky to reach 200 points?">
 <!-- Link previews. prerender.py fills in the current projection at deploy time. -->
+<meta name="theme-color" content="#021128">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Connor Watch">
 <meta property="og:url" content="https://pzelnip.github.io/connor_watch/">
@@ -18,7 +19,7 @@
 <meta name="twitter:card" content="summary">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;600;700&family=Barlow+Condensed:wght@600;700&display=swap">
 <style>
   /* Oilers palette, kept restrained: blue surfaces, orange as the single accent.
      (Unofficial fan site; not affiliated with the NHL or the Edmonton Oilers.) */
@@ -1085,8 +1086,14 @@
   // "1 Goal" vs "0 Goals" / "2 Goals".
   const plural = (n, word) => (n === 1 ? word : `${word}s`);
 
+  // Intl formatters are costly to build and fmtDate runs once per log option,
+  // tooltip and label, so keep one per set of options.
+  const dateFormats = new Map();
   function fmtDate(iso, opts) {
-    return new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, opts);
+    const key = JSON.stringify(opts);
+    let fmt = dateFormats.get(key);
+    if (!fmt) dateFormats.set(key, fmt = new Intl.DateTimeFormat(undefined, opts));
+    return fmt.format(new Date(`${iso}T12:00:00`));
   }
 
   function setupGameLog(allGames, completed) {
@@ -1225,6 +1232,7 @@
     let games;
     try {
       const resp = await fetch("games.json", { cache: "no-cache" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       games = (await resp.json()).games;
     } catch (e) {
       document.getElementById("hero-note").innerHTML =
@@ -1235,7 +1243,10 @@
     enrichGames(games);
 
     const completed = games.filter(g => g.completed);
-    if (!completed.length) return;
+    if (!completed.length) {
+      document.getElementById("hero-note").textContent = "The season hasn't started yet.";
+      return;
+    }
     const played = completed.filter(g => g.played);
     gp = played.length;
     remaining = games.length - completed.length;
