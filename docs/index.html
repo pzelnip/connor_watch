@@ -576,7 +576,10 @@
   }
 
   // Pure helpers from core.js (shared with the Node tests).
-  const { plural, project, projectAt, projectSplit, chaseText, resultText, optionText, tooltipLine } = Core;
+  const {
+    plural, project, projectAt, projectSplit, chaseText, resultText, optionText, tooltipLine,
+    whenText, fmtDay, localGameDay, isOtherDay,
+  } = Core;
 
   const SEASON_GAMES = 84;
   const HALFWAY = SEASON_GAMES / 2; // game 42
@@ -906,8 +909,8 @@
     if (!g) { el.hidden = true; return; }
 
     // The label and the date line follow puck drop in the viewer's time zone
-    // (see Core.localGameDay), not the date where the game is played.
-    const when = Core.whenText(g, new Date());
+    // (see localGameDay in core.js), not the date where the game is played.
+    const when = whenText(g, new Date());
     const tip = startTip(g.start);
     // tabindex/aria-label make the tooltip reachable by keyboard and screen reader.
     const attrs = tip ? ` data-tip="${tip}" tabindex="0" aria-label="${when}. ${tip}"` : "";
@@ -916,7 +919,7 @@
       <div>
         <div class="ng-label">Next game · Game ${g.game_num}</div>
         <div class="ng-opp">${g.home_game ? "vs" : "@"} ${g.opponent_full}</div>
-        <div class="gl-meta">${Core.fmtDay(Core.localGameDay(g), { weekday: "short", month: "short", day: "numeric" })} · ${g.home_game ? "Home" : "Road"}${Core.isOtherDay(g) ? " · your time" : ""}</div>
+        <div class="gl-meta">${fmtDay(localGameDay(g), { weekday: "short", month: "short", day: "numeric" })} · ${g.home_game ? "Home" : "Road"}${isOtherDay(g) ? " · your time" : ""}</div>
       </div>
       <div class="ng-when"${attrs}>${when}</div>`;
     el.hidden = false;
@@ -927,7 +930,7 @@
   function refreshNextGameWhen() {
     const pill = document.querySelector("#next-game .ng-when");
     if (!nextGame || !pill) return;
-    const when = Core.whenText(nextGame, new Date());
+    const when = whenText(nextGame, new Date());
     if (pill.textContent !== when) {
       pill.textContent = when;
       if (pill.dataset.tip) pill.setAttribute("aria-label", `${when}. ${pill.dataset.tip}`);

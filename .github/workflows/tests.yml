@@ -1,9 +1,11 @@
 name: Tests
 
-# Runs on pull requests and on pushes to any branch but main. On main,
-# deploy.yml calls this workflow itself and deploys only if it passes.
+# Runs on pushes to any branch but main. On main, deploy.yml calls this
+# workflow itself and deploys only if it passes.
+# No pull_request trigger: every PR here comes from a branch in this repo,
+# whose push already runs the tests, and having both ran them twice. Add it
+# back if PRs from forks need testing.
 on:
-  pull_request:
   push:
     branches-ignore: [main]
   workflow_call:

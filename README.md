@@ -77,7 +77,7 @@ Run `make` with no target to list them.
 
 Every push to `main` runs the tests, then deploys `docs/` to GitHub Pages only
 if they pass, via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
-Pull requests and pushes to other branches run the tests too
+Pushes to other branches run the tests too, and pull requests show that result
 ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). A failing test
 on `main` blocks every deploy, including data updates, until it's fixed.
 
@@ -201,7 +201,7 @@ the log.
 | `pyproject.toml`               | Python version for uv, used by the cron update     |
 | `uv.lock`                      | uv's lock file (only records the Python pin)       |
 | `.gitignore`                   | Ignores the alert marker, `__pycache__/`, `.venv/` |
-| `.github/workflows/tests.yml`  | Runs the tests on pull requests and branch pushes  |
+| `.github/workflows/tests.yml`  | Runs the tests on branch pushes (and for deploys)  |
 | `.github/workflows/deploy.yml` | Tests, then deploys `docs/` to GitHub Pages        |
 
 ### `games.json` keys
