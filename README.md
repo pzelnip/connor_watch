@@ -55,6 +55,12 @@ up, `run_tests.sh` runs the Python tests and says it skipped the rest.
 The code that draws the page itself isn't covered by the tests, so check it by
 hand with `./dev_server.sh`.
 
+### Python version
+
+The Python version is pinned in two places: `.tool-versions` (asdf: local runs
+and CI) and `pyproject.toml`'s `requires-python` (uv: the cron update). Change
+both together; `tests/test_versions.py` fails if they differ.
+
 ## Make targets
 
 The `Makefile` wraps the scripts above:
@@ -141,11 +147,22 @@ published, even `--force` is refused, because there are too few games.
 
 `update.sh` pulls, runs the scraper, and commits and pushes `games.json` only if
 it changed. Any arguments are passed to `scrape.py`. It's meant for cron on a
-machine with push access to the repo:
+machine with push access to the repo.
+
+The cron machine needs [uv](https://docs.astral.sh/uv/), not asdf: `update.sh`
+runs Python with `uv run`, which uses the version pinned in `pyproject.toml`
+(see [Python version](#python-version)). The first run downloads that Python
+if it isn't installed; `uv python install` does it ahead of time. cron's `PATH`
+is minimal, so put the folder `which uv` prints on the cron line, as a full
+path (not `$HOME` or `~`):
 
 ```cron
-17 * * * * /path/to/connor_watch/update.sh >> /path/to/update.log 2>&1
+17 * * * * PATH=/Users/you/.local/bin:/usr/bin:/bin /path/to/connor_watch/update.sh >> /path/to/update.log 2>&1
 ```
+
+Each run logs the uv and Python versions it used. `uv run` creates a `.venv/`
+folder, which git ignores, and leaves the committed `uv.lock` as it is, so the
+clone stays clean.
 
 If the scraper refuses or fails, `update.sh` exits with status 1 and the
 reasons go to the log (and cron's mail, if `MAILTO` is set). If the
@@ -156,7 +173,7 @@ the next run tries again. Set the URL on the cron line or in a file outside the
 repo, never in the repo itself:
 
 ```cron
-17 * * * * SLACK_WEBHOOK_URL=https://hooks.slack.com/... /path/to/connor_watch/update.sh >> /path/to/update.log 2>&1
+17 * * * * PATH=/Users/you/.local/bin:/usr/bin:/bin SLACK_WEBHOOK_URL=https://hooks.slack.com/... /path/to/connor_watch/update.sh >> /path/to/update.log 2>&1
 ```
 
 A failing `git pull` or `git push` stops the script too, but only shows up in
@@ -179,8 +196,11 @@ the log.
 | `run_tests.sh`                 | Runs the Python and JavaScript tests               |
 | `Makefile`                     | Shortcuts for testing, the dev server and cleaning |
 | `tests/`                       | Python tests, and JavaScript tests in `tests/js/`  |
+| `tests/test_versions.py`       | Checks the two Python version pins match           |
 | `.tool-versions`               | Node and Python versions, for asdf and CI          |
-| `.gitignore`                   | Ignores the update alert marker and `__pycache__/` |
+| `pyproject.toml`               | Python version for uv, used by the cron update     |
+| `uv.lock`                      | uv's lock file (only records the Python pin)       |
+| `.gitignore`                   | Ignores the alert marker, `__pycache__/`, `.venv/` |
 | `.github/workflows/tests.yml`  | Runs the tests on pull requests and branch pushes  |
 | `.github/workflows/deploy.yml` | Tests, then deploys `docs/` to GitHub Pages        |
 

@@ -1,0 +1,11 @@
+# Only here so `uv run` (used by update.sh from cron) uses the same Python
+# as the tests. Keep requires-python in step with the python line in
+# .tool-versions; tests/test_versions.py checks they match.
+[project]
+name = "connorwatch"
+version = "0"
+requires-python = "==3.15.2"
+dependencies = []
+
+[tool.uv]
+package = false  # scripts only, nothing to build or install
