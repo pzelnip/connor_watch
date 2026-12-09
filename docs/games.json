@@ -527,7 +527,15 @@
             "start": "2026-12-09T01:00:00Z",
             "oppon": "MIN",
             "home": false,
-            "played": false
+            "played": true,
+            "edm_score": 5,
+            "opp_score": 1,
+            "g": 1,
+            "a": 0,
+            "sog": 2,
+            "+/-": 1,
+            "toi": "21:59",
+            "ppp": 0
         },
         {
             "id": 2026020499,
