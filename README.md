@@ -57,9 +57,12 @@ hand with `./dev_server.sh`.
 
 ### Python version
 
-The Python version is pinned in two places: `.tool-versions` (asdf: local runs
-and CI) and `pyproject.toml`'s `requires-python` (uv: the cron update). Change
-both together; `tests/test_versions.py` fails if they differ.
+The Python version is pinned in two places: `.tool-versions` (asdf installs it,
+for local runs, CI and the cron update) and `pyproject.toml`'s `requires-python`
+(what `uv run` checks the interpreter against). Change both together;
+`tests/test_versions.py` fails if they differ. uv is set never to download a
+Python of its own, so after a change run `asdf install python` on the cron
+machine too.
 
 ## Make targets
 
@@ -159,18 +162,27 @@ published, even `--force` is refused, because there are too few games.
 it changed. Any arguments are passed to `scrape.py`. It's meant for cron on a
 machine with push access to the repo.
 
-The cron machine needs [uv](https://docs.astral.sh/uv/), not asdf: `update.sh`
-runs Python with `uv run`, which uses the version pinned in `pyproject.toml`
-(see [Python version](#python-version)). The first run downloads that Python
-if it isn't installed; `uv python install` does it ahead of time. cron's `PATH`
-is minimal, so put the folder `which uv` prints on the cron line, as a full
-path (not `$HOME` or `~`):
+The cron machine needs both [uv](https://docs.astral.sh/uv/) and
+[asdf](https://asdf-vm.com/). asdf installs Python; uv runs it. `update.sh`
+asks asdf for the Python in `.tool-versions` (see
+[Python version](#python-version)) and has `uv run` use it. uv never downloads
+a Python of its own, so install it first, from the clone:
 
-```cron
-17 * * * * PATH=/Users/you/.local/bin:/usr/bin:/bin /path/to/connor_watch/update.sh >> /path/to/update.log 2>&1
+```sh
+asdf plugin add python && asdf install python
 ```
 
-Each run logs the uv and Python versions it used. `uv run` creates a `.venv/`
+cron's `PATH` is minimal, so put the folders `which uv` and `which asdf` print
+on the cron line, as full paths (not `$HOME` or `~`):
+
+```cron
+17 * * * * PATH=/home/you/.local/bin:/home/you/bin:/usr/bin:/bin /path/to/connor_watch/update.sh >> /path/to/update.log 2>&1
+```
+
+If asdf keeps its data somewhere other than `~/.asdf`, set `ASDF_DATA_DIR` on
+the cron line too.
+
+Each run logs the uv, asdf and Python versions it used, and the Python's path. `uv run` creates a `.venv/`
 folder, which git ignores, and leaves the committed `uv.lock` as it is, so the
 clone stays clean.
 
@@ -208,7 +220,7 @@ the log.
 | `tests/`                       | Python tests, and JavaScript tests in `tests/js/`  |
 | `tests/test_versions.py`       | Checks the two Python version pins match           |
 | `.tool-versions`               | Node and Python versions, for asdf and CI          |
-| `pyproject.toml`               | Python version for uv, used by the cron update     |
+| `pyproject.toml`               | uv settings and Python pin, for the cron update    |
 | `uv.lock`                      | uv's lock file (only records the Python pin)       |
 | `.gitignore`                   | Ignores the alert marker, `__pycache__/`, `.venv/` |
 | `.github/workflows/tests.yml`  | Runs the tests on branch pushes (and for deploys)  |

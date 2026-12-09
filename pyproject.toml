@@ -9,3 +9,7 @@ dependencies = []
 
 [tool.uv]
 package = false  # scripts only, nothing to build or install
+# asdf installs Python (from .tool-versions), not uv: never download one, and
+# never use one uv installed.
+python-downloads = "never"
+python-preference = "only-system"
