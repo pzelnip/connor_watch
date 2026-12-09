@@ -57,12 +57,12 @@ hand with `./dev_server.sh`.
 
 ### Python version
 
-The Python version is pinned in two places: `.tool-versions` (asdf installs it,
-for local runs, CI and the cron update) and `pyproject.toml`'s `requires-python`
-(what `uv run` checks the interpreter against). Change both together;
-`tests/test_versions.py` fails if they differ. uv is set never to download a
-Python of its own, so after a change run `asdf install python` on the cron
-machine too.
+The Python version is pinned in two places: `.tool-versions` (installed by asdf
+for local runs, by CI, and by [mise](https://mise.jdx.dev/) for the cron update)
+and `pyproject.toml`'s `requires-python` (what `uv run` checks the interpreter
+against). Change both together; `tests/test_versions.py` fails if they differ.
+uv is set never to download a Python of its own, so after a change run
+`mise install python` on the cron machine too.
 
 ## Make targets
 
@@ -163,28 +163,31 @@ it changed. Any arguments are passed to `scrape.py`. It's meant for cron on a
 machine with push access to the repo.
 
 The cron machine needs both [uv](https://docs.astral.sh/uv/) and
-[asdf](https://asdf-vm.com/). asdf installs Python; uv runs it. `update.sh`
-asks asdf for the Python in `.tool-versions` (see
+[mise](https://mise.jdx.dev/). mise installs Python; uv runs it. `update.sh`
+asks mise for the Python in `.tool-versions` (see
 [Python version](#python-version)) and has `uv run` use it. uv never downloads
 a Python of its own, so install it first, from the clone:
 
 ```sh
-asdf plugin add python && asdf install python
+mise install python
 ```
 
-cron's `PATH` is minimal, so put the folders `which uv` and `which asdf` print
+mise installs a prebuilt Python by default. To build it from source instead,
+run `mise settings set python.compile 1` first.
+
+cron's `PATH` is minimal, so put the folders `which uv` and `which mise` print
 on the cron line, as full paths (not `$HOME` or `~`):
 
 ```cron
 17 * * * * PATH=/home/you/.local/bin:/home/you/bin:/usr/bin:/bin /path/to/connor_watch/update.sh >> /path/to/update.log 2>&1
 ```
 
-If asdf keeps its data somewhere other than `~/.asdf`, set `ASDF_DATA_DIR` on
-the cron line too.
+If mise keeps its data somewhere other than `~/.local/share/mise`, set
+`MISE_DATA_DIR` on the cron line too.
 
-Each run logs the uv, asdf and Python versions it used, and the Python's path. `uv run` creates a `.venv/`
-folder, which git ignores, and leaves the committed `uv.lock` as it is, so the
-clone stays clean.
+Each run logs the uv, mise and Python versions it used, and the Python's path.
+`uv run` creates a `.venv/` folder, which git ignores, and leaves the committed
+`uv.lock` as it is, so the clone stays clean.
 
 If the scraper refuses or fails, `update.sh` exits with status 1 and the
 reasons go to the log (and cron's mail, if `MAILTO` is set). If the
@@ -219,7 +222,7 @@ the log.
 | `Makefile`                     | Shortcuts for testing, the dev server and cleaning |
 | `tests/`                       | Python tests, and JavaScript tests in `tests/js/`  |
 | `tests/test_versions.py`       | Checks the two Python version pins match           |
-| `.tool-versions`               | Node and Python versions, for asdf and CI          |
+| `.tool-versions`               | Node and Python versions, for asdf, mise and CI    |
 | `pyproject.toml`               | uv settings and Python pin, for the cron update    |
 | `uv.lock`                      | uv's lock file (only records the Python pin)       |
 | `.gitignore`                   | Ignores the alert marker, `__pycache__/`, `.venv/` |

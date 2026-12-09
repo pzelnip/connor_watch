@@ -1,8 +1,8 @@
 #!/bin/sh
 # Refresh docs/games.json and push it if it changed (the push redeploys the
 # site). Meant to run from cron in a clean clone, e.g. hourly:
-#   17 * * * * PATH=/path/to/uv/dir:/path/to/asdf/dir:/usr/bin:/bin /path/to/connor_watch/update.sh >> /path/to/update.log 2>&1
-# It runs Python with uv, using the Python asdf installed for .tool-versions.
+#   17 * * * * PATH=/path/to/uv/dir:/path/to/mise/dir:/usr/bin:/bin /path/to/connor_watch/update.sh >> /path/to/update.log 2>&1
+# It runs Python with uv, using the Python mise installed for .tool-versions.
 # Arguments are passed to scrape.py: after checking the reasons it gave for
 # refusing an update, run `./update.sh --force` by hand to write it anyway.
 # If SLACK_WEBHOOK_URL is set (in the cron environment, never in the repo),
@@ -13,14 +13,14 @@ cd "$(dirname "$0")"
 
 NOW=$(date '+%Y-%m-%d %H:%M')
 echo "== $NOW"
-# Point uv at asdf's Python for .tool-versions. asdf fails if that version
+# Point uv at mise's Python for .tool-versions. mise fails if that version
 # isn't installed; pyproject.toml stops uv from downloading its own instead.
-if ! UV_PYTHON=$(asdf which python); then
-    echo "No asdf Python for .tool-versions: run 'asdf install python' here" >&2
+if ! UV_PYTHON=$(mise which python); then
+    echo "No mise Python for .tool-versions: run 'mise install python' here" >&2
     exit 1
 fi
 export UV_PYTHON
-echo "uv: $(uv --version 2>&1 || echo 'not found'), asdf: $(asdf --version 2>&1), python: $(uv run --quiet python --version 2>&1 || true) ($UV_PYTHON)"
+echo "uv: $(uv --version 2>&1 || echo 'not found'), mise: $(mise --version 2>&1), python: $(uv run --quiet python --version 2>&1 || true) ($UV_PYTHON)"
 git pull -q --rebase
 
 MARKER=.update-failing
