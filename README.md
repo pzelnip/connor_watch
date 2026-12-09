@@ -37,7 +37,7 @@ This serves `docs/` at <http://localhost:9297> and opens it in your browser.
 root:
 
 ```sh
-asdf plugin add nodejs && asdf install
+asdf plugin add nodejs && asdf plugin add python && asdf install
 ```
 
 Then run the tests from anywhere:
@@ -62,7 +62,8 @@ for local runs, by CI, and by [mise](https://mise.jdx.dev/) for the cron update)
 and `pyproject.toml`'s `requires-python` (what `uv run` checks the interpreter
 against). Change both together; `tests/test_versions.py` fails if they differ.
 uv is set never to download a Python of its own, so after a change run
-`mise install python` on the cron machine too.
+`mise install python` on the cron machine before its next run pulls the change,
+or that run fails.
 
 ## Make targets
 
@@ -176,10 +177,18 @@ mise installs a prebuilt Python by default. To build it from source instead,
 run `mise settings set python.compile 1` first.
 
 cron's `PATH` is minimal, so put the folders `which uv` and `which mise` print
-on the cron line, as full paths (not `$HOME` or `~`):
+on the cron line, as full paths (not `$HOME` or `~`). uv's installer puts it in
+`~/.local/bin`; mise installed with apt is in `/usr/bin`:
 
 ```cron
-17 * * * * PATH=/home/you/.local/bin:/home/you/bin:/usr/bin:/bin /path/to/connor_watch/update.sh >> /path/to/update.log 2>&1
+17 * * * * PATH=/home/you/.local/bin:/usr/bin:/bin /path/to/connor_watch/update.sh >> /path/to/update.log 2>&1
+```
+
+To check the setup, run the script from the clone with only that `PATH`, as
+cron would. This is a real run, so it pushes any new data:
+
+```sh
+env -i HOME="$HOME" PATH=/home/you/.local/bin:/usr/bin:/bin ./update.sh
 ```
 
 If mise keeps its data somewhere other than `~/.local/share/mise`, set
@@ -198,7 +207,7 @@ the next run tries again. Set the URL on the cron line or in a file outside the
 repo, never in the repo itself:
 
 ```cron
-17 * * * * PATH=/Users/you/.local/bin:/usr/bin:/bin SLACK_WEBHOOK_URL=https://hooks.slack.com/... /path/to/connor_watch/update.sh >> /path/to/update.log 2>&1
+17 * * * * PATH=/home/you/.local/bin:/usr/bin:/bin SLACK_WEBHOOK_URL=https://hooks.slack.com/... /path/to/connor_watch/update.sh >> /path/to/update.log 2>&1
 ```
 
 A failing `git pull` or `git push` stops the script too, but only shows up in
