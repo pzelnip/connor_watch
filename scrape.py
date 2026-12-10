@@ -15,6 +15,10 @@ total). Keys are omitted rather than set to null/default:
                   because his game log hasn't caught up yet (no ppp, which
                   the box score lacks). Replaced once the log has the game.
 
+A final game missing from the game log whose box score can't be fetched
+(network or decode failure) is left as upcoming rather than recorded as a
+game he missed; a later run fills it in.
+
 Key glossary: id = NHL game id, start = puck drop in UTC (ISO 8601), oppon = opponent
 abbreviation, home = home game, g/a = goals/assists, sog = shots on goal,
 toi = time on ice, ppp = power-play points.
@@ -61,14 +65,23 @@ def fetch_json(url):
         return json.load(resp)
 
 
+class BoxscoreUnavailable(Exception):
+    """A game's box score couldn't be fetched or decoded."""
+
+
 def fetch_boxscore_stats(game_id):
     """His line from a game's box score, in game-log field names, or None if
-    he isn't in it (didn't dress) or the box score can't be fetched."""
+    the box score loaded and he isn't in it (didn't dress).
+
+    Raises BoxscoreUnavailable if the box score can't be fetched or decoded.
+    A box score that loads but isn't shaped as expected raises KeyError, so
+    a schema change fails loudly rather than reading as "didn't dress".
+    """
     try:
         box = fetch_json(BOXSCORE_URL.format(game_id=game_id))
-    except (OSError, ValueError):
-        return None
-    for team in box.get("playerByGameStats", {}).values():
+    except (OSError, json.JSONDecodeError) as e:
+        raise BoxscoreUnavailable(str(e) or type(e).__name__) from e
+    for team in box["playerByGameStats"].values():
         for group in team.values():
             for p in group:
                 if p.get("playerId") == PLAYER_ID:
@@ -88,10 +101,15 @@ def build_games(schedule, game_log, now=None, boxscore=fetch_boxscore_stats):
     The player game log only contains games he dressed for, so we walk the
     team schedule. A final game missing from the log falls back to the box
     score (marked tentative); if he isn't there either it's played=false,
-    except within LOG_LAG of puck drop, when it's left as upcoming.
+    except within LOG_LAG of puck drop, when it's left as upcoming. If the
+    box score can't be fetched (boxscore raises BoxscoreUnavailable), the
+    game is left as upcoming whatever its age, rather than risk recording a
+    game he played as one he missed.
 
-    Returns (games, tentative, pending): final games filled from the box
-    score, and final games left as upcoming.
+    Returns (games, tentative, pending): the games, the final games filled
+    from the box score, and (game, reason, error) triples for final games
+    left as upcoming: reason is "log lag" (error None) or "box score
+    unavailable" (error the BoxscoreUnavailable raised).
     """
     now = now or datetime.now(timezone.utc)
     stats = {g["gameId"]: g for g in game_log}
@@ -106,8 +124,12 @@ def build_games(schedule, game_log, now=None, boxscore=fetch_boxscore_stats):
         s = stats.get(g["id"])
         final = g["gameState"] in ("OFF", "FINAL")
         from_boxscore = False
+        unavailable = None
         if final and s is None:
-            s = boxscore(g["id"])
+            try:
+                s = boxscore(g["id"])
+            except BoxscoreUnavailable as e:
+                unavailable = e
             from_boxscore = s is not None
         game = {
             "id": g["id"],
@@ -117,11 +139,14 @@ def build_games(schedule, game_log, now=None, boxscore=fetch_boxscore_stats):
             "home": home,
             "played": s is not None,
         }
-        if final and s is None:
+        if unavailable is not None:
+            final = False
+            pending.append((game, "box score unavailable", unavailable))
+        elif final and s is None:
             start = datetime.fromisoformat(g["startTimeUTC"].replace("Z", "+00:00"))
             if now - start < LOG_LAG:
                 final = False
-                pending.append(game)
+                pending.append((game, "log lag", None))
         if final:
             game["edm_score"] = us["score"]
             game["opp_score"] = them["score"]
@@ -320,9 +345,13 @@ def main(argv=None):
     for g in tentative:
         print(f"{g['date']} vs {g['oppon']} is not in the game log yet; "
               "stats taken from the box score (tentative)")
-    for g in pending:
-        print(f"{g['date']} vs {g['oppon']} is final but not in the game log yet; "
-              "left as upcoming")
+    for g, reason, error in pending:
+        if reason == "log lag":
+            print(f"{g['date']} vs {g['oppon']} is final but not in the game log yet; "
+                  "left as upcoming")
+        else:
+            print(f"{g['date']} vs {g['oppon']} is final but its box score "
+                  f"couldn't be fetched ({error}); left as upcoming")
     return 0
 
 

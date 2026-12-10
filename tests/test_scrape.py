@@ -61,14 +61,18 @@ def log_entry(game_id, goals=1, assists=2, shots=5, plus_minus=1,
 
 class FakeBoxscore:
     """Stands in for fetch_boxscore_stats and records which games it was asked
-    for. `stats` maps game id to his box-score line; others give None."""
+    for. `stats` maps game id to his box-score line; others give None.
+    Games in `unavailable` raise BoxscoreUnavailable."""
 
-    def __init__(self, stats=None):
+    def __init__(self, stats=None, unavailable=()):
         self.stats = stats or {}
+        self.unavailable = set(unavailable)
         self.calls = []
 
     def __call__(self, game_id):
         self.calls.append(game_id)
+        if game_id in self.unavailable:
+            raise scrape.BoxscoreUnavailable("timed out")
         return self.stats.get(game_id)
 
 
@@ -179,9 +183,25 @@ class BuildGamesTest(unittest.TestCase):
         self.assertFalse(game["played"])
         self.assertNotIn("edm_score", game)
         self.assertNotIn("opp_score", game)
-        self.assertEqual(pending, [game])
+        self.assertEqual(pending, [(game, "log lag", None)])
         self.assertEqual(tentative, [])
         self.assertEqual(box.calls, [1])
+
+    def test_final_boxscore_unavailable_beyond_log_lag(self):
+        box = FakeBoxscore(unavailable={1})
+        games, tentative, pending, box = build([sched(1, NOW - 2 * DAY)], [], box)
+        game = games[0]
+        self.assertFalse(game["played"])
+        for key in ("edm_score", "opp_score", "ot", "g", "tentative"):
+            self.assertNotIn(key, game)
+        self.assertEqual(len(pending), 1)
+        pending_game, reason, error = pending[0]
+        self.assertIs(pending_game, game)
+        self.assertEqual(reason, "box score unavailable")
+        self.assertIsInstance(error, scrape.BoxscoreUnavailable)
+        self.assertEqual(tentative, [])
+        summary = scrape._summary(games)
+        self.assertEqual((len(summary["completed"]), summary["missed"]), (0, 0))
 
     def test_final_in_neither_at_and_beyond_log_lag(self):
         for age in (scrape.LOG_LAG, scrape.LOG_LAG + timedelta(seconds=1), 5 * DAY):
@@ -206,6 +226,26 @@ class BuildGamesTest(unittest.TestCase):
         self.assertEqual([g["start"] for g in games],
                          [iso(NOW - 5 * DAY), iso(NOW - 2 * DAY), iso(NOW + 3 * DAY)])
 
+
+class FetchBoxscoreStatsTest(unittest.TestCase):
+    def test_transport_and_decode_failures_are_unavailable(self):
+        for exc in (OSError("timed out"),
+                    json.JSONDecodeError("Expecting value", "", 0)):
+            with self.subTest(exc=type(exc).__name__):
+                with mock.patch.object(scrape, "fetch_json", side_effect=exc):
+                    with self.assertRaises(scrape.BoxscoreUnavailable) as cm:
+                        scrape.fetch_boxscore_stats(1)
+                self.assertIs(cm.exception.__cause__, exc)
+
+    def test_missing_player_by_game_stats_fails_loudly(self):
+        with mock.patch.object(scrape, "fetch_json", return_value={}):
+            with self.assertRaises(KeyError):
+                scrape.fetch_boxscore_stats(1)
+
+    def test_loaded_without_him_is_none(self):
+        box = {"playerByGameStats": {"homeTeam": {"forwards": [{"playerId": 1}]}}}
+        with mock.patch.object(scrape, "fetch_json", return_value=box):
+            self.assertIsNone(scrape.fetch_boxscore_stats(1))
 
 
 # ---- check_games ----
@@ -474,7 +514,7 @@ class MainTest(unittest.TestCase):
         with mock.patch.object(scrape, "fetch_json", api), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = scrape.main(["--out", self.path, *args])
-        self.err = err.getvalue()
+        self.out, self.err = out.getvalue(), err.getvalue()
         return code
 
     def assertRefused(self, api, *args):
@@ -497,7 +537,7 @@ class MainTest(unittest.TestCase):
         schedule, _ = api_season()
         for name, box, reason in (
                 ("box scores working", {}, "no official games"),
-                ("box scores failing", None, "too many new missed games")):
+                ("box scores failing", None, "completed game missing")):
             with self.subTest(name):
                 self.assertRefused(FakeApi(schedule, [], box))
                 self.assertIn(reason, self.err)
@@ -511,6 +551,15 @@ class MainTest(unittest.TestCase):
         self.assertIn("skipped check: completed game missing", self.err)
         with open(self.path) as f:
             self.assertEqual(len(json.load(f)["games"]), 83)
+
+    def test_boxscore_unavailable_left_as_upcoming(self):
+        schedule, log = api_season(completed=41)
+        self.assertEqual(self.run_main(FakeApi(schedule, log[:40], box=None)), 0)
+        self.assertIn("box score couldn't be fetched (no box score); "
+                      "left as upcoming", self.out)
+        with open(self.path) as f:
+            games = json.load(f)["games"]
+        self.assertNotIn("edm_score", games[40])
 
     def test_normal_update(self):
         self.assertEqual(self.run_main(FakeApi(*api_season(completed=41))), 0)
