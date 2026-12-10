@@ -52,6 +52,10 @@ page's structure, and use only the standard library. The JavaScript tests
 built-in test runner, so there's nothing to `npm install`. If Node isn't set
 up, `run_tests.sh` runs the Python tests and says it skipped the rest.
 
+CI runs the JavaScript tests once in each time zone listed in
+`tests/js/timezones.txt`, since game days depend on the viewer's zone. To do
+the same locally, run `ALL_TZ=1 ./run_tests.sh`.
+
 The code that draws the page itself isn't covered by the tests, so check it by
 hand with `./dev_server.sh`.
 

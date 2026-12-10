@@ -1,0 +1,5 @@
+America/Edmonton
+America/Vancouver
+Europe/London
+Asia/Tokyo
+America/New_York

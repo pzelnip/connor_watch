@@ -40,9 +40,10 @@ jobs:
       - name: Python tests
         run: python3 -m unittest discover -s tests -t . -v
 
+      # tests/js/timezones.txt is shared with `ALL_TZ=1 ./run_tests.sh`.
       - name: JavaScript tests in several time zones
         run: |
-          for tz in America/Edmonton America/Vancouver Europe/London Asia/Tokyo America/New_York; do
+          while read -r tz; do
             echo "== TZ=$tz"
-            TZ=$tz node --test tests/js/*.test.js
-          done
+            TZ=$tz node --test tests/js/*.test.js < /dev/null
+          done < tests/js/timezones.txt
