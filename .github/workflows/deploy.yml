@@ -82,6 +82,7 @@ jobs:
           # Slack member ID (e.g. U0123ABCD) so webhook messages trigger a real @-mention
           SLACK_USER_ID: ${{ vars.SLACK_USER_ID }}
         run: |
+          [ -n "$SLACK_WEBHOOK_URL" ] || { echo "SLACK_WEBHOOK_URL not set; skipping"; exit 0; }
           MENTION=""
           if [ "$STATUS" = "success" ]; then
             ICON=":white_check_mark:"
@@ -98,4 +99,4 @@ jobs:
           PAYLOAD=$(jq -n \
             --arg text "${MENTION}${ICON} Deploy ${RESULT} for ${GITHUB_REPOSITORY} (${GITHUB_SHA:0:7}) — <${RUN_URL}|view run> · <${SITE_URL}|live site>" \
             '{ text: $text }')
-          curl -fsS -X POST -H 'Content-type: application/json' --data "$PAYLOAD" "$SLACK_WEBHOOK_URL"
+          curl -fsS -m 20 -X POST -H 'Content-type: application/json' --data "$PAYLOAD" "$SLACK_WEBHOOK_URL"

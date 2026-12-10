@@ -173,6 +173,30 @@ class DeployTest(unittest.TestCase):
         # Deploy and `make preview` must apply the same transforms.
         self.assertRegex(read(DEPLOY_YML), r"run: scripts/build\.sh docs\b")
 
+    def notify_script(self):
+        """The run: script of the Slack notify step, as a list of lines."""
+        m = re.search(r"- name: Notify Slack.*?\n        run: \|\n(.*?)(?=\n\S|\n    \S|\Z)",
+                      read(DEPLOY_YML), re.S)
+        self.assertIsNotNone(m, "no Notify Slack step with a run: | script")
+        return [line.strip() for line in m.group(1).splitlines()]
+
+    def test_notify_skips_without_webhook(self):
+        # Otherwise curl fails on the empty URL and the run shows red even
+        # though the deploy succeeded (e.g. on a fork).
+        lines = self.notify_script()
+        guard = next(i for i, line in enumerate(lines)
+                     if line.startswith('[ -n "$SLACK_WEBHOOK_URL" ] ||')
+                     and "exit 0" in line)
+        jq = next(i for i, line in enumerate(lines) if "jq " in line)
+        curl = next(i for i, line in enumerate(lines) if line.startswith("curl "))
+        self.assertLess(guard, jq)
+        self.assertLess(guard, curl)
+
+    def test_notify_curl_has_timeout(self):
+        curl = [line for line in self.notify_script() if line.startswith("curl ")]
+        self.assertEqual(len(curl), 1)
+        self.assertIn(" -m 20 ", curl[0])
+
 
 def section(page, id_):
     """The inner HTML of the page's <section id="id_">."""
