@@ -633,6 +633,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const {
     plural, project, projectAt, projectSplit, chaseText, resultText, optionText, tooltipLine,
     whenText, fmtDay, localGameDay, isOtherDay,
+    enrichGames, computeStreaks, rankRows, halfwayStats,
   } = Core;
 
   const SEASON_GAMES = 84;
@@ -669,29 +670,10 @@ document.addEventListener("DOMContentLoaded", () => {
   let projection = null;
   let bestOnly = false;
 
-  // Keep each player's highest season. The projected row is always kept;
-  // if it beats McDavid's previous best, that older season drops out.
-  function bestPerPlayer(sortedRows) {
-    const seen = new Set();
-    return sortedRows.filter(r => {
-      if (r.projected) { seen.add(r.player); return true; }
-      if (seen.has(r.player)) return false;
-      seen.add(r.player);
-      return true;
-    });
-  }
-
   function renderHistory() {
-    // Projected row goes ahead of any historical season with the same total.
-    let rows = [...HISTORY, ...(projection ? [projection] : [])].sort(
-      (x, y) => y.pts - x.pts || (y.projected ? 1 : 0) - (x.projected ? 1 : 0));
-    if (bestOnly) rows = bestPerPlayer(rows);
-
-    // Competition ranking: ties share a rank, next rank skips ahead.
+    const rows = rankRows([...HISTORY, ...(projection ? [projection] : [])], bestOnly);
     const keys = [];
-    const html = rows.map((r, i) => {
-      const rank = rows.findIndex(o => o.pts === r.pts) + 1;
-      const tied = rows.filter(o => o.pts === r.pts).length > 1;
+    const html = rows.map(r => {
       const url = PLAYER_URLS[r.player];
       const link = url
         ? `<a class="player-link" href="${url}" target="_blank" rel="noopener">${r.player}</a>`
@@ -701,7 +683,7 @@ document.addEventListener("DOMContentLoaded", () => {
       keys.push(key);
       return `
         <tr data-key="${key}"${r.projected ? ' class="projected"' : ""}>
-          <td>${tied ? "T-" : ""}${rank}</td>
+          <td>${r.tied ? "T-" : ""}${r.rank}</td>
           <td>${name}</td>
           <td class="logo-cell">
             <img class="logo" src="logos/${r.logo}_dark.svg" alt="${r.team}" title="${r.team}" loading="lazy" decoding="async">
@@ -785,77 +767,7 @@ document.addEventListener("DOMContentLoaded", () => {
       </div>`;
   }
 
-  // ---- games.json -> full game objects ----
-
-  const TEAMS = {
-    ANA: "Anaheim Ducks",        BOS: "Boston Bruins",        BUF: "Buffalo Sabres",
-    CAR: "Carolina Hurricanes",  CBJ: "Columbus Blue Jackets", CGY: "Calgary Flames",
-    CHI: "Chicago Blackhawks",   COL: "Colorado Avalanche",   DAL: "Dallas Stars",
-    DET: "Detroit Red Wings",    EDM: "Edmonton Oilers",      FLA: "Florida Panthers",
-    LAK: "Los Angeles Kings",    MIN: "Minnesota Wild",       MTL: "Montréal Canadiens",
-    NJD: "New Jersey Devils",    NSH: "Nashville Predators",  NYI: "New York Islanders",
-    NYR: "New York Rangers",     OTT: "Ottawa Senators",      PHI: "Philadelphia Flyers",
-    PIT: "Pittsburgh Penguins",  SEA: "Seattle Kraken",       SJS: "San Jose Sharks",
-    STL: "St. Louis Blues",      TBL: "Tampa Bay Lightning",  TOR: "Toronto Maple Leafs",
-    UTA: "Utah Mammoth",         VAN: "Vancouver Canucks",    VGK: "Vegas Golden Knights",
-    WPG: "Winnipeg Jets",        WSH: "Washington Capitals",
-  };
-
-  // games.json stores only raw facts and omits empty keys (see scrape.py).
-  // Fill in everything derivable so the rest of the page sees full objects:
-  //   completed: false for upcoming games (no score yet)
-  //   goals/assists: 0 for a missed game, null for an upcoming one
-  // Each game's `id` (the NHL game id) is for scrape.py's checks; the page
-  // ignores it.
-  // Short keys in games.json -> names used throughout this page.
-  const KEYS = {
-    oppon: "opponent_abbrev", home: "home_game",
-    edm_score: "oilers_score", opp_score: "opponent_score", ot: "decided_in",
-    g: "goals", a: "assists", sog: "shots", "+/-": "plus_minus", ppp: "power_play_points",
-  };
-
-  function enrichGames(games) {
-    let total = 0;
-    games.forEach((g, i) => {
-      for (const [short, long] of Object.entries(KEYS)) {
-        if (short in g) { g[long] = g[short]; delete g[short]; }
-      }
-      g.game_num = i + 1;
-      g.opponent_full = TEAMS[g.opponent_abbrev] ?? g.opponent_abbrev;
-      g.completed = g.oilers_score !== undefined;
-      g.oilers_score ??= null;
-      g.opponent_score ??= null;
-      g.decided_in ??= g.completed ? "REG" : null;
-      if (g.completed) {
-        g.goals ??= 0;
-        g.assists ??= 0;
-        total += g.goals + g.assists;
-        g.total_points_to_date = total;
-      } else {
-        g.goals = g.assists = g.total_points_to_date = null;
-      }
-    });
-  }
-
-  // ---- Point streaks ----
-
-  // A point streak is consecutive games played with at least one point.
-  // Games he didn't play (injury etc.) neither extend nor break it.
-  function computeStreaks(completed) {
-    let run = null; // { len, pts, start, end }
-    let best = null;
-    for (const g of completed) {
-      if (!g.played) continue;
-      const pts = g.goals + g.assists;
-      if (pts > 0) {
-        run = run ? { ...run, len: run.len + 1, pts: run.pts + pts, end: g } : { len: 1, pts, start: g, end: g };
-        if (!best || run.len > best.len) best = run; // earliest wins ties
-      } else {
-        run = null;
-      }
-    }
-    return { current: run, best };
-  }
+  // ---- games.json -> full game objects: enrichGames() in core.js ----
 
   // index.html holds placeholder cards until main() fills them in. When there
   // is nothing to fill them with (games.json didn't load, or the season hasn't
@@ -905,35 +817,23 @@ document.addEventListener("DOMContentLoaded", () => {
   // how the second half is going compared with the first.
   function renderHalfway(completed) {
     const el = document.getElementById("halfway");
+    const h = halfwayStats(completed, HALFWAY);
+    if (!h) { el.hidden = true; return; }
     const half = completed[HALFWAY - 1];
-    if (!half) { el.hidden = true; return; }
+    const { pts1, rate1, paceThen, diff, second } = h;
 
-    const sum = (gs, k) => gs.reduce((s, g) => s + (g.played ? g[k] : 0), 0);
-    const first = completed.slice(0, HALFWAY);
-    const gp1 = first.filter(g => g.played).length;
-    const pts1 = half.total_points_to_date;
-    const rate1 = gp1 ? pts1 / gp1 : 0;
-    const paceThen = Math.round(pts1 + rate1 * HALFWAY);
-
-    const target = 200 / 2;
-    const diff = pts1 - target;
     const badge = diff >= 0
       ? `<span class="badge">${diff ? `+${diff} ahead of` : "Exactly on"} 200 pace</span>`
       : `<span class="badge behind">${-diff} behind 200 pace</span>`;
 
-    const second = completed.slice(HALFWAY);
-    const gp2 = second.filter(g => g.played).length;
-    const pts2 = sum(second, "goals") + sum(second, "assists");
     let note;
-    if (!second.length) {
+    if (!second.games) {
       note = "The second half starts with the next game.";
-    } else if (!gp2) {
-      note = `Second half so far: hasn't played in ${second.length} ${plural(second.length, "game")}.`;
+    } else if (!second.gp) {
+      note = `Second half so far: hasn't played in ${second.games} ${plural(second.games, "game")}.`;
     } else {
-      const rate2 = pts2 / gp2;
-      const trend = rate2 > rate1 ? "up from" : rate2 < rate1 ? "down from" : "level with";
-      note = `Second half so far: <b>${pts2}</b> ${plural(pts2, "pt")} in <b>${gp2}</b> ${plural(gp2, "game")} ` +
-        `(<b>${rate2.toFixed(2)}</b> per game, ${trend} <b>${rate1.toFixed(2)}</b> in the first half).`;
+      note = `Second half so far: <b>${second.pts}</b> ${plural(second.pts, "pt")} in <b>${second.gp}</b> ${plural(second.gp, "game")} ` +
+        `(<b>${second.rate.toFixed(2)}</b> per game, ${second.trend} <b>${rate1.toFixed(2)}</b> in the first half).`;
     }
 
     el.innerHTML = `
@@ -943,7 +843,7 @@ document.addEventListener("DOMContentLoaded", () => {
         <div class="hw-when">After game ${HALFWAY} · ${fmtDate(half.date, { month: "short", day: "numeric" })} ${half.home_game ? "vs" : "@"} ${half.opponent_abbrev}</div>
       </div>
       <dl>
-        <dt>Goals / assists</dt><dd>${sum(first, "goals")}G ${sum(first, "assists")}A</dd>
+        <dt>Goals / assists</dt><dd>${h.goals1}G ${h.assists1}A</dd>
         <dt>Per game</dt><dd>${rate1.toFixed(2)}</dd>
         <dt>Projection at the time</dt><dd>${paceThen}</dd>
       </dl>

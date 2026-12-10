@@ -56,8 +56,11 @@ CI runs the JavaScript tests once in each time zone listed in
 `tests/js/timezones.txt`, since game days depend on the viewer's zone. To do
 the same locally, run `ALL_TZ=1 ./run_tests.sh`.
 
-The code that draws the page itself isn't covered by the tests, so check it by
-hand with `./dev_server.sh`.
+`tests/js/season.test.js` covers the season logic the page draws from, which
+also lives in `core.js`: turning `games.json` into full game objects, point
+streaks, the history table's ranking, and the halfway-mark numbers. The code
+that draws the page (the DOM, formatting and animation in `index.html`) isn't
+covered by the tests, so check it by hand with `./dev_server.sh`.
 
 ### Python version
 

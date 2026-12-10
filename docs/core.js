@@ -131,10 +131,143 @@ const Core = (() => {
     return fmt.format(date);
   }
 
+  // ---- games.json -> full game objects ----
+
+  const TEAMS = {
+    ANA: "Anaheim Ducks",        BOS: "Boston Bruins",        BUF: "Buffalo Sabres",
+    CAR: "Carolina Hurricanes",  CBJ: "Columbus Blue Jackets", CGY: "Calgary Flames",
+    CHI: "Chicago Blackhawks",   COL: "Colorado Avalanche",   DAL: "Dallas Stars",
+    DET: "Detroit Red Wings",    EDM: "Edmonton Oilers",      FLA: "Florida Panthers",
+    LAK: "Los Angeles Kings",    MIN: "Minnesota Wild",       MTL: "Montréal Canadiens",
+    NJD: "New Jersey Devils",    NSH: "Nashville Predators",  NYI: "New York Islanders",
+    NYR: "New York Rangers",     OTT: "Ottawa Senators",      PHI: "Philadelphia Flyers",
+    PIT: "Pittsburgh Penguins",  SEA: "Seattle Kraken",       SJS: "San Jose Sharks",
+    STL: "St. Louis Blues",      TBL: "Tampa Bay Lightning",  TOR: "Toronto Maple Leafs",
+    UTA: "Utah Mammoth",         VAN: "Vancouver Canucks",    VGK: "Vegas Golden Knights",
+    WPG: "Winnipeg Jets",        WSH: "Washington Capitals",
+  };
+
+  // Short keys in games.json -> names used throughout the page.
+  const KEYS = {
+    oppon: "opponent_abbrev", home: "home_game",
+    edm_score: "oilers_score", opp_score: "opponent_score", ot: "decided_in",
+    g: "goals", a: "assists", sog: "shots", "+/-": "plus_minus", ppp: "power_play_points",
+  };
+
+  // games.json stores only raw facts and omits empty keys (see scrape.py).
+  // Fill in everything derivable so the rest of the page sees full objects:
+  //   completed: false for upcoming games (no score yet)
+  //   goals/assists: 0 for a missed game, null for an upcoming one
+  // Each game's `id` (the NHL game id) is for scrape.py's checks; the page
+  // ignores it. Changes the game objects in place.
+  function enrichGames(games) {
+    let total = 0;
+    games.forEach((g, i) => {
+      for (const [short, long] of Object.entries(KEYS)) {
+        if (short in g) { g[long] = g[short]; delete g[short]; }
+      }
+      g.game_num = i + 1;
+      g.opponent_full = TEAMS[g.opponent_abbrev] ?? g.opponent_abbrev;
+      g.completed = g.oilers_score !== undefined;
+      g.oilers_score ??= null;
+      g.opponent_score ??= null;
+      g.decided_in ??= g.completed ? "REG" : null;
+      if (g.completed) {
+        g.goals ??= 0;
+        g.assists ??= 0;
+        total += g.goals + g.assists;
+        g.total_points_to_date = total;
+      } else {
+        g.goals = g.assists = g.total_points_to_date = null;
+      }
+    });
+  }
+
+  // ---- Point streaks ----
+
+  // A point streak is consecutive games played with at least one point.
+  // Games he didn't play (injury etc.) neither extend nor break it.
+  function computeStreaks(completed) {
+    let run = null; // { len, pts, start, end }
+    let best = null;
+    for (const g of completed) {
+      if (!g.played) continue;
+      const pts = g.goals + g.assists;
+      if (pts > 0) {
+        run = run ? { ...run, len: run.len + 1, pts: run.pts + pts, end: g } : { len: 1, pts, start: g, end: g };
+        if (!best || run.len > best.len) best = run; // earliest wins ties
+      } else {
+        run = null;
+      }
+    }
+    return { current: run, best };
+  }
+
+  // ---- History table ----
+
+  // Keep each player's highest season. The projected row is always kept;
+  // if it beats McDavid's previous best, that older season drops out.
+  function bestPerPlayer(sortedRows) {
+    const seen = new Set();
+    return sortedRows.filter(r => {
+      if (r.projected) { seen.add(r.player); return true; }
+      if (seen.has(r.player)) return false;
+      seen.add(r.player);
+      return true;
+    });
+  }
+
+  // The history table's rows, best first, each with `rank` and `tied` added
+  // (competition ranking: ties share a rank, the next rank skips ahead). The
+  // projected row goes ahead of any historical season with the same total.
+  // bestOnly keeps each player's best season (see bestPerPlayer).
+  function rankRows(rows, bestOnly) {
+    let sorted = [...rows].sort(
+      (x, y) => y.pts - x.pts || (y.projected ? 1 : 0) - (x.projected ? 1 : 0));
+    if (bestOnly) sorted = bestPerPlayer(sorted);
+    return sorted.map(r => ({
+      ...r,
+      rank: sorted.findIndex(o => o.pts === r.pts) + 1,
+      tied: sorted.filter(o => o.pts === r.pts).length > 1,
+    }));
+  }
+
+  // ---- Halfway mark ----
+
+  // His numbers at the halfway game (number `halfway`) and in the second half
+  // so far, or null before the halfway game is completed. `completed` is the
+  // enriched completed games. second.rate and second.trend are null until he
+  // has played a second-half game; trend compares second.rate with rate1.
+  // paceThen is the projection as it stood after the halfway game.
+  function halfwayStats(completed, halfway) {
+    const half = completed[halfway - 1];
+    if (!half) return null;
+    const sum = (gs, k) => gs.reduce((s, g) => s + (g.played ? g[k] : 0), 0);
+    const first = completed.slice(0, halfway);
+    const gp1 = first.filter(g => g.played).length;
+    const pts1 = half.total_points_to_date;
+    const rate1 = gp1 ? pts1 / gp1 : 0;
+    const paceThen = Math.round(pts1 + rate1 * halfway);
+    const diff = pts1 - 200 / 2;
+
+    const second = completed.slice(halfway);
+    const gp2 = second.filter(g => g.played).length;
+    const pts2 = sum(second, "goals") + sum(second, "assists");
+    const rate2 = gp2 ? pts2 / gp2 : null;
+    const trend = rate2 === null ? null
+      : rate2 > rate1 ? "up from" : rate2 < rate1 ? "down from" : "level with";
+    return {
+      pts1, gp1, rate1, paceThen,
+      goals1: sum(first, "goals"), assists1: sum(first, "assists"), diff,
+      second: { games: second.length, gp: gp2, pts: pts2, rate: rate2, trend },
+    };
+  }
+
   return {
     plural, project, projectAt, projectSplit, chaseText,
     resultText, optionText, tooltipLine,
     localGameDay, isOtherDay, whenText, fmtDay,
+    TEAMS, KEYS, enrichGames, computeStreaks, bestPerPlayer, rankRows, halfwayStats,
   };
 })();
 if (typeof module === "object") module.exports = Core;
