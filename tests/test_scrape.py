@@ -421,6 +421,62 @@ class CheckGamesTest(unittest.TestCase):
         self.assertOverridable(new, old, "old file has no ids")
 
 
+class ValidateGamesTest(unittest.TestCase):
+    def test_bad_fields_refused_even_with_force(self):
+        def bad(i, **fields):
+            new = season()
+            new[i].update(fields)
+            return new
+
+        cases = {
+            "oppon": bad(3, oppon="E<D"),
+            "toi": bad(3, toi="x"),
+            "ot": bad(3, ot="2OT"),
+            "g": bad(60, g=1),  # an upcoming game with stats
+            "date": bad(3, date="Dec 7"),
+            "start": bad(3, start="2026-12-07 18:00"),
+            "home": bad(3, home="yes"),
+            "tentative": bad(3, tentative=False),
+            "edm_score": bad(3, edm_score=-1),
+            "+/-": bad(3, **{"+/-": "1"}),
+            "ppp": bad(3, ppp=True),
+        }
+        for key, new in cases.items():
+            with self.subTest(key=key):
+                reasons = scrape.validate_games(new)
+                self.assertEqual(len(reasons), 1, reasons)
+                self.assertTrue(reasons[0].startswith(f"invalid {key} in game"),
+                                reasons)
+                always, _ = scrape.check_games(new, season())
+                self.assertIn(reasons[0], always)
+
+    def test_valid_games_accepted(self):
+        new = season(missed=1, played=38, tentative=1)
+        self.assertEqual(scrape.validate_games(new), [])
+        self.assertEqual(scrape.validate_games([game(0, "missed"),
+                                                game(1, "upcoming")]), [])
+
+    def test_stats_on_unfinished_game_he_played_accepted(self):
+        # build_games writes this for a game in his log that the schedule
+        # doesn't show as final yet.
+        g = game(0, "played")
+        del g["edm_score"], g["opp_score"]
+        self.assertEqual(scrape.validate_games([g]), [])
+
+    def test_reasons_capped(self):
+        new = season()
+        for g in new[:8]:
+            g["oppon"] = "x"
+        reasons = scrape.validate_games(new)
+        self.assertEqual(len(reasons), scrape.MAX_INVALID + 1)
+        self.assertEqual(reasons[-1], "and 3 more invalid field(s)")
+
+    def test_current_data_is_valid(self):
+        path = os.path.join(os.path.dirname(__file__), "..", "docs", "games.json")
+        with open(path) as f:
+            self.assertEqual(scrape.validate_games(json.load(f)["games"]), [])
+
+
 # ---- write_games ----
 
 class WriteGamesTest(unittest.TestCase):

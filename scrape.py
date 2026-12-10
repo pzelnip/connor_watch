@@ -24,7 +24,8 @@ abbreviation, home = home game, g/a = goals/assists, sog = shots on goal,
 toi = time on ice, ppp = power-play points.
 
 Before writing, the new games are checked against the file being replaced
-(see check_games). If the check refuses them, the old file is left as it was
+(see check_games), and their API-sourced fields are checked for shape (see
+validate_games). If the check refuses them, the old file is left as it was
 and the script exits with status 1. --force skips the checks that can be
 overridden, after a person has looked at the reasons.
 
@@ -33,6 +34,7 @@ Usage: python3 scrape.py [--season 20262027] [--out docs/games.json] [--force]
 import argparse
 import json
 import os
+import re
 import sys
 import tempfile
 import urllib.request
@@ -204,6 +206,85 @@ def _summary(games):
     }
 
 
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_START = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?Z")
+_OPPON = re.compile(r"[A-Z]{3}")
+_TOI = re.compile(r"\d{1,2}:\d{2}")
+_SCORE_KEYS = ("edm_score", "opp_score", "ot")
+_STAT_KEYS = ("g", "a", "sog", "+/-", "toi", "ppp")
+# Most validation reasons listed before the rest are summarized.
+MAX_INVALID = 5
+
+
+def _is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _is_count(v):
+    return _is_int(v) and v >= 0
+
+
+def _matches(pattern, v):
+    return isinstance(v, str) and pattern.fullmatch(v) is not None
+
+
+def validate_games(games):
+    """Reasons the games' API-sourced fields aren't shaped as expected, one
+    per bad field (the first MAX_INVALID, then a count of the rest). Bad
+    upstream data is rejected rather than fixed, since the page puts these
+    values into its markup."""
+    reasons = []
+
+    def bad(i, g, key, why):
+        reasons.append(f"invalid {key} in game {i + 1} (id {g.get('id')!r}): "
+                       f"{g.get(key)!r} {why}")
+
+    for i, g in enumerate(games):
+        if not _is_int(g.get("id")):
+            bad(i, g, "id", "is not an int")
+        if not _matches(_DATE, g.get("date")):
+            bad(i, g, "date", "is not YYYY-MM-DD")
+        if not _matches(_START, g.get("start")):
+            bad(i, g, "start", "is not a UTC ISO 8601 time")
+        if not _matches(_OPPON, g.get("oppon")):
+            bad(i, g, "oppon", "is not three capital letters")
+        for key in ("home", "played"):
+            if not isinstance(g.get(key), bool):
+                bad(i, g, key, "is not a bool")
+        if "tentative" in g and g["tentative"] is not True:
+            bad(i, g, "tentative", "is not true")
+        if "edm_score" in g:
+            for key in ("edm_score", "opp_score"):
+                if not _is_count(g.get(key)):
+                    bad(i, g, key, "is not a non-negative int")
+            if "ot" in g and g["ot"] not in ("OT", "SO"):
+                bad(i, g, "ot", 'is not "OT" or "SO"')
+        if g.get("played") is True:
+            for key in ("g", "a", "sog"):
+                if not _is_count(g.get(key)):
+                    bad(i, g, key, "is not a non-negative int")
+            if not _is_int(g.get("+/-")):
+                bad(i, g, "+/-", "is not an int")
+            if "toi" in g and not _matches(_TOI, g["toi"]):
+                bad(i, g, "toi", "is not M:SS or MM:SS")
+            if "ppp" in g and not _is_count(g["ppp"]):
+                bad(i, g, "ppp", "is not a non-negative int")
+        if "edm_score" not in g:
+            for key in _SCORE_KEYS[1:] + _STAT_KEYS:
+                if key in g and not (g.get("played") is True
+                                     and key in _STAT_KEYS):
+                    bad(i, g, key, "is set on an upcoming game")
+        elif g.get("played") is not True:
+            for key in _STAT_KEYS:
+                if key in g:
+                    bad(i, g, key, "is set on a game he didn't play")
+
+    if len(reasons) > MAX_INVALID:
+        reasons = reasons[:MAX_INVALID] + [
+            f"and {len(reasons) - MAX_INVALID} more invalid field(s)"]
+    return reasons
+
+
 def check_games(new, old, old_problem=None):
     """Reasons not to replace the old games with the new ones, as
     (always, overridable): the first list is refused even with --force, the
@@ -230,6 +311,7 @@ def check_games(new, old, old_problem=None):
             seen.add(game_id)
     if dupes:
         always.append(f"duplicate id: {', '.join(map(str, sorted(dupes)))}")
+    always.extend(validate_games(new))
 
     if old_problem is None and len(old) < MIN_GAMES:
         old_problem = (f"it has {len(old)} games (fewer than "
