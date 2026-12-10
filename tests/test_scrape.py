@@ -248,6 +248,56 @@ class FetchBoxscoreStatsTest(unittest.TestCase):
             self.assertIsNone(scrape.fetch_boxscore_stats(1))
 
 
+class FetchJsonTest(unittest.TestCase):
+    def fetch(self, *effects):
+        """fetch_json with urlopen giving `effects` in turn (an exception is
+        raised, anything else is the response body), as (result or
+        exception, urlopen calls, sleeps)."""
+        def response(effect):
+            if isinstance(effect, BaseException):
+                raise effect
+            if isinstance(effect, bytes):
+                return io.BytesIO(effect)
+            return io.BytesIO(json.dumps(effect).encode())
+
+        urlopen = mock.Mock(side_effect=lambda *a, **kw: response(next(it)))
+        it = iter(effects)
+        with mock.patch.object(scrape.urllib.request, "urlopen", urlopen), \
+                mock.patch.object(scrape.time, "sleep") as sleep:
+            try:
+                result = scrape.fetch_json("https://example.test/x")
+            except Exception as e:
+                result = e
+        return result, urlopen.call_count, [c.args[0] for c in sleep.call_args_list]
+
+    def http_error(self, code):
+        return scrape.urllib.error.HTTPError("https://example.test/x", code,
+                                             "err", {}, None)
+
+    def test_server_error_then_success(self):
+        self.assertEqual(self.fetch(self.http_error(503), {"ok": 1}),
+                         ({"ok": 1}, 2, [2]))
+
+    def test_rate_limited_and_connection_errors_retried(self):
+        for exc in (self.http_error(429),
+                    scrape.urllib.error.URLError("refused")):
+            with self.subTest(exc=exc):
+                self.assertEqual(self.fetch(exc, {"ok": 1})[1:], (2, [2]))
+
+    def test_client_error_not_retried(self):
+        error = self.http_error(404)
+        self.assertEqual(self.fetch(error, {"ok": 1}), (error, 1, []))
+
+    def test_bad_json_not_retried(self):
+        result, calls, sleeps = self.fetch(b"<html>", {"ok": 1})
+        self.assertIsInstance(result, json.JSONDecodeError)
+        self.assertEqual((calls, sleeps), (1, []))
+
+    def test_persistent_timeout_raises_after_three_attempts(self):
+        errors = [TimeoutError("t1"), TimeoutError("t2"), TimeoutError("t3")]
+        self.assertEqual(self.fetch(*errors), (errors[2], 3, [2, 5]))
+
+
 # ---- check_games ----
 
 FIRST_ID = 2026020001

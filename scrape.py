@@ -36,7 +36,10 @@ import json
 import os
 import re
 import sys
+import socket
 import tempfile
+import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
@@ -61,10 +64,31 @@ HARD_MIN_GAMES = 40
 MAX_TENTATIVE = 3
 
 
+# Seconds to wait before each retry of a failed request; one retry each.
+RETRY_DELAYS = (2, 5)
+
+
+def _retryable(e):
+    """Whether a failed request is worth trying again: server errors, rate
+    limiting, connection failures and timeouts, but not other 4xx errors or
+    a response that doesn't decode."""
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code >= 500 or e.code == 429
+    return isinstance(e, (urllib.error.URLError, TimeoutError, socket.timeout))
+
+
 def fetch_json(url):
+    """The JSON at url. Transient failures are retried (len(RETRY_DELAYS)
+    more attempts); the last failure is re-raised."""
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.load(resp)
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return json.load(resp)
+        except Exception as e:
+            if delay is None or not _retryable(e):
+                raise
+            time.sleep(delay)
 
 
 class BoxscoreUnavailable(Exception):
