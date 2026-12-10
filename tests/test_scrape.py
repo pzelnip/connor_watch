@@ -271,8 +271,10 @@ class FetchJsonTest(unittest.TestCase):
         return result, urlopen.call_count, [c.args[0] for c in sleep.call_args_list]
 
     def http_error(self, code):
-        return scrape.urllib.error.HTTPError("https://example.test/x", code,
-                                             "err", {}, None)
+        error = scrape.urllib.error.HTTPError("https://example.test/x", code,
+                                              "err", {}, io.BytesIO())
+        self.addCleanup(error.close)
+        return error
 
     def test_server_error_then_success(self):
         self.assertEqual(self.fetch(self.http_error(503), {"ok": 1}),
