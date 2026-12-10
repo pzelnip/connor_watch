@@ -4,7 +4,9 @@
 The nhl.com player stats page is rendered client-side from the public NHL API,
 so we read that API directly rather than scraping HTML.
 
-games.json holds only raw per-game facts; anything derivable is computed in
+games.json is {"season": "20262027", "games": [...]}: the season being
+tracked (the --season argument, which the page labels as "2026–27"), and
+the games. The games hold only raw per-game facts; anything derivable is computed in
 index.html (game number = list position, full team names, running points
 total). Keys are omitted rather than set to null/default:
 
@@ -384,8 +386,8 @@ def check_games(new, old, old_problem=None):
     return always, overridable
 
 
-def write_games(games, path):
-    """Write games to path atomically: the old file stays whole until the
+def write_games(games, path, season):
+    """Write games, and the season they're from, to path atomically: the old file stays whole until the
     new one is complete, and no temp file is left behind on failure."""
     folder = os.path.dirname(os.path.abspath(path))
     # Not a with block: the file is closed by `with tmp` below, but must
@@ -395,7 +397,7 @@ def write_games(games, path):
         encoding="utf-8")
     try:
         with tmp:
-            json.dump({"games": games}, tmp, indent=4, ensure_ascii=False)
+            json.dump({"season": season, "games": games}, tmp, indent=4, ensure_ascii=False)
             tmp.write("\n")
             tmp.flush()
             os.fsync(tmp.fileno())
@@ -442,7 +444,7 @@ def main(argv=None):
         return 1
     for reason in overridable:
         print(f"--force: skipped check: {reason}", file=sys.stderr)
-    write_games(games, args.out)
+    write_games(games, args.out, args.season)
 
     done = [g for g in games if "edm_score" in g]
     played = [g for g in done if g["played"]]

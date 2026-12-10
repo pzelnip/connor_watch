@@ -633,13 +633,14 @@ document.addEventListener("DOMContentLoaded", () => {
   const {
     plural, project, projectAt, projectSplit, heroNote, chaseText, resultText, optionText, tooltipLine,
     whenText, fmtDay, localGameDay, isOtherDay,
-    enrichGames, computeStreaks, rankRows, halfwayStats,
+    seasonLabel, enrichGames, computeStreaks, rankRows, halfwayStats,
   } = Core;
 
   const SEASON_GAMES = 84;
   const HALFWAY = SEASON_GAMES / 2; // game 42
 
   // Top 16 single-season point totals before 2026–27.
+  // The projected row's season comes from games.json (see main()).
   const HISTORY = [
     { player: "Wayne Gretzky",  team: "Edmonton Oilers",     season: "1985–86", logo: "EDM_19791980-19851986", gp: 80, g: 52, a: 163, pts: 215 },
     { player: "Wayne Gretzky",  team: "Edmonton Oilers",     season: "1981–82", logo: "EDM_19791980-19851986", gp: 80, g: 92, a: 120, pts: 212 },
@@ -1244,16 +1245,24 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function main() {
     let games;
+    let data;
     try {
       const resp = await fetch("games.json", { cache: "no-cache" });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      games = (await resp.json()).games;
+      data = await resp.json();
+      games = data.games;
     } catch (e) {
       document.getElementById("hero-note").innerHTML =
         '<span class="error">Couldn\'t load games.json. Serve this folder over HTTP (e.g. <code>python3 -m http.server</code>).</span>';
       clearPlaceholders();
       return;
     }
+    // The season tag's static text (which prerender.py may already have
+    // filled in) is the fallback if games.json has no usable season.
+    const seasonTag = document.querySelector(".season-tag");
+    const season = seasonLabel(data.season) ?? seasonTag.textContent.replace(/ season$/, "");
+    seasonTag.textContent = `${season} season`;
+
     if (!games.length) { clearPlaceholders(); return; }
     enrichGames(games);
 
@@ -1320,7 +1329,7 @@ document.addEventListener("DOMContentLoaded", () => {
     projection = {
       player: "Connor McDavid",
       team: "Edmonton Oilers",
-      season: "2026–27",
+      season,
       logo: "EDM",
       gp: gp + remaining,
       g: split.g,

@@ -145,6 +145,15 @@ const Core = (() => {
 
   // ---- games.json -> full game objects ----
 
+  // games.json's season, "20262027", as the page shows it: "2026–27" (en
+  // dash). null for anything that isn't 8 digits, so the page keeps its
+  // static label. prerender.py's season_label does the same.
+  function seasonLabel(season) {
+    return typeof season === "string" && /^\d{8}$/.test(season)
+      ? `${season.slice(0, 4)}–${season.slice(6)}`
+      : null;
+  }
+
   const TEAMS = {
     ANA: "Anaheim Ducks",        BOS: "Boston Bruins",        BUF: "Buffalo Sabres",
     CAR: "Carolina Hurricanes",  CBJ: "Columbus Blue Jackets", CGY: "Calgary Flames",
@@ -279,7 +288,7 @@ const Core = (() => {
     plural, project, projectAt, projectSplit, heroNote, chaseText,
     resultText, optionText, tooltipLine,
     localGameDay, isOtherDay, whenText, fmtDay,
-    TEAMS, KEYS, enrichGames, computeStreaks, bestPerPlayer, rankRows, halfwayStats,
+    seasonLabel, TEAMS, KEYS, enrichGames, computeStreaks, bestPerPlayer, rankRows, halfwayStats,
   };
 })();
 if (typeof module === "object") module.exports = Core;

@@ -162,7 +162,12 @@ then look over the commit it pushes with `git show`. Stat corrections that take
 a point away are an example of a real change that needs this.
 
 **Season rollover:** once the new schedule is published, change the `--season`
-default in `scrape.py`. The first run is refused because last season's
+default in `scrape.py`. That's the only place the season is set: `scrape.py`
+writes it into `games.json`, and the page and `prerender.py` label the season
+(the header tag, the projected row in the history table, and the link-preview
+description) from there. If the league changes the season's length from 84
+games, `tests/test_prerender.py` fails until `SEASON_GAMES` in `index.html` and
+`HALFWAY` in `prerender.py` are updated. The first run is refused because last season's
 completed games are gone; run `./update.sh --force` once. Before the schedule is
 published, even `--force` is refused, because there are too few games.
 

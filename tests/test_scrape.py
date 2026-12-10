@@ -380,6 +380,16 @@ class CheckGamesTest(unittest.TestCase):
             with self.subTest(force=force):
                 self.assertReason(refused(new, season(), force), "duplicate id")
 
+    def test_old_file_without_season_is_usable(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "games.json")
+            with open(path, "w") as f:
+                json.dump({"games": season()}, f)
+            old, problem = scrape.read_old(path)
+        self.assertIsNone(problem)
+        self.assertEqual(old, season())
+        self.assertEqual(scrape.check_games(season(), old, problem), ([], []))
+
     def test_unusable_old_files(self):
         cases = {
             "missing": None,
@@ -546,22 +556,22 @@ class WriteGamesTest(unittest.TestCase):
 
     def test_success(self):
         games = season(total=3)
-        scrape.write_games(games, self.path)
+        scrape.write_games(games, self.path, "20262027")
         self.assertEqual(os.listdir(self.dir), ["games.json"])
         with open(self.path) as f:
-            self.assertEqual(json.load(f), {"games": games})
+            self.assertEqual(json.load(f), {"season": "20262027", "games": games})
         self.assertEqual(stat.S_IMODE(os.stat(self.path).st_mode), 0o644)
 
     def test_failure_in_dump(self):
         with mock.patch.object(scrape.json, "dump", side_effect=ValueError("boom")), \
                 self.assertRaises(ValueError):
-            scrape.write_games(season(total=3), self.path)
+            scrape.write_games(season(total=3), self.path, "20262027")
         self.assertOriginalOnly()
 
     def test_failure_in_replace(self):
         with mock.patch.object(scrape.os, "replace", side_effect=OSError("boom")), \
                 self.assertRaises(OSError):
-            scrape.write_games(season(total=3), self.path)
+            scrape.write_games(season(total=3), self.path, "20262027")
         self.assertOriginalOnly()
 
 
@@ -674,6 +684,8 @@ class MainTest(unittest.TestCase):
             games = json.load(f)["games"]
         self.assertEqual(len(games), 84)
         self.assertEqual(sum("edm_score" in g for g in games), 41)
+        with open(self.path) as f:
+            self.assertEqual(json.load(f)["season"], "20262027")
         self.assertTrue(all(isinstance(g.get("id"), int) for g in games))
 
 

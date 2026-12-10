@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
-const { plural, project, projectAt, projectSplit, heroNote, chaseText } = require("../../docs/core.js");
+const { plural, project, projectAt, projectSplit, heroNote, chaseText, seasonLabel } = require("../../docs/core.js");
 
 // Shared with tests/test_prerender.py, so core.js and prerender.py are checked
 // against the same expected numbers and text.
@@ -140,3 +140,11 @@ for (const c of CASES) {
     assert.equal(projectSplit(goals, assists, gp, remaining).pts, c.projected);
   });
 }
+
+test("seasonLabel", () => {
+  // prerender.py's season_label must agree; see tests/test_prerender.py.
+  assert.equal(seasonLabel("20262027"), "2026–27");
+  for (const bad of ["2026", "2026202x", "202620270", "", null, undefined, 20262027]) {
+    assert.equal(seasonLabel(bad), null, String(bad));
+  }
+});

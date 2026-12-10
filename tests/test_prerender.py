@@ -19,10 +19,11 @@ MISSED = {"played": False, "edm_score": 1, "opp_score": 4}
 UPCOMING = {"played": False}
 
 PAGE = """<head>
-<meta name="description" content="old description">
-<meta property="og:description" content="old og description">
+<meta name="description" content="Tracking the 2025–26 season">
+<meta property="og:description" content="Following the 2025–26 season">
 <meta property="og:title" content="Connor Watch">
 </head>
+<span class="season-tag">2025–26 season</span>
 <div class="big" id="proj-points">–</div>
 <div class="sb-sub" id="hero-note"></div>
 <section class="card halfway" id="halfway" hidden>
@@ -135,6 +136,54 @@ def case_games(c):
     games += [MISSED] * c["missed"] + [UPCOMING] * c["remaining"]
     assert len(games) == c["total"]
     return games
+
+
+class SeasonTest(unittest.TestCase):
+    def test_season_label(self):
+        self.assertEqual(prerender.season_label("20262027"), "2026–27")
+        for bad in ("2026", "2026202x", "202620270", "", None, 20262027):
+            with self.subTest(season=bad):
+                self.assertIsNone(prerender.season_label(bad))
+
+    def test_render_fills_season_tag_and_description(self):
+        out = prerender.render(PAGE, SUMMARY, "2026–27")
+        self.assertIn('<span class="season-tag">2026–27 season</span>', out)
+        self.assertIn('content="Connor McDavid is on pace for 205 points in 2026–27 '
+                      '(30 in 12 games). Can he reach 200?"', out)
+
+    def test_render_without_season_leaves_tag(self):
+        out = prerender.render(PAGE, SUMMARY)
+        self.assertIn('<span class="season-tag">2025–26 season</span>', out)
+        self.assertIn("points this season (30 in 12 games)", out)
+
+    def test_render_season_before_any_game(self):
+        out = prerender.render_season(PAGE, "2026–27")
+        self.assertIn('<span class="season-tag">2026–27 season</span>', out)
+        self.assertIn('content="Tracking the 2026–27 season"', out)
+        self.assertIn('content="Following the 2026–27 season"', out)
+        self.assertIn('id="hero-note"></div>', out)
+
+    def test_render_season_needs_the_tag(self):
+        with self.assertRaises(SystemExit):
+            prerender.render_season(PAGE.replace("season-tag", "other"), "2026–27")
+
+    def test_real_page_season(self):
+        with open(INDEX_HTML, encoding="utf-8") as f:
+            page = f.read()
+        out = prerender.render(page, SUMMARY, "2027–28")
+        self.assertIn('<span class="season-tag">2027–28 season</span>', out)
+        out = prerender.render_season(page, "2027–28")
+        self.assertEqual(out.count("2027–28"), 3)  # the tag and both descriptions
+
+    def test_season_length_matches_halfway(self):
+        # The page and prerender.py hard-code the season length and halfway
+        # game; at rollover this fails if the schedule's length changes.
+        with open(os.path.join(prerender.HERE, "docs", "games.json"), encoding="utf-8") as f:
+            games = json.load(f)["games"]
+        self.assertEqual(len(games), 84)
+        self.assertEqual(84, 2 * prerender.HALFWAY)
+        with open(INDEX_HTML, encoding="utf-8") as f:
+            self.assertIn("const SEASON_GAMES = 84;", f.read())
 
 
 class SharedCasesTest(unittest.TestCase):
