@@ -1104,14 +1104,10 @@ document.addEventListener("DOMContentLoaded", () => {
     return `<img src="logos/${abbrev}_dark.svg" alt="${alt}" title="${alt}">`;
   }
 
-  // Intl formatters are costly to build and fmtDate runs once per log option,
-  // tooltip and label, so keep one per set of options.
-  const dateFormats = new Map();
+  // A "YYYY-MM-DD" date, formatted in the viewer's locale. fmtDay caches the
+  // Intl formatters, which are costly to build.
   function fmtDate(iso, opts) {
-    const key = JSON.stringify(opts);
-    let fmt = dateFormats.get(key);
-    if (!fmt) dateFormats.set(key, fmt = new Intl.DateTimeFormat(undefined, opts));
-    return fmt.format(new Date(`${iso}T12:00:00`));
+    return fmtDay(new Date(`${iso}T12:00:00`), opts);
   }
 
   function setupGameLog(allGames, completed) {
