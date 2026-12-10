@@ -27,6 +27,8 @@ build:
 
 # Leaves .update-failing alone: update.sh uses it to remember whether it has
 # already posted a Slack alert, so removing it would cause a duplicate alert.
+# Leaves .update.lock/ alone too: it's how a running update.sh keeps a second
+# run from starting.
 clean:
 	find . -name '__pycache__' -type d -prune -exec rm -rf {} +
 	find . -name '*.pyc' -delete

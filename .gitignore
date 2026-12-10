@@ -1,4 +1,5 @@
 .update-failing
+.update.lock/
 __pycache__/
 .venv/
 lighthouse-reports/

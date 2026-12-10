@@ -198,20 +198,37 @@ Each run logs the uv, mise and Python versions it used, and the Python's path.
 `uv run` creates a `.venv/` folder, which git ignores, and leaves the committed
 `uv.lock` as it is, so the clone stays clean.
 
-If the scraper refuses or fails, `update.sh` exits with status 1 and the
-reasons go to the log (and cron's mail, if `MAILTO` is set). If the
+If any step fails (finding mise's Python, `git pull`, the scraper refusing or
+failing, `git commit` or `git push`), `update.sh` exits with status 1 and the
+output goes to the log (and cron's mail, if `MAILTO` is set). If the
 `SLACK_WEBHOOK_URL` environment variable is set, it also posts an alert to
-Slack: once per outage, and again when updates resume. It remembers an alert
-was sent with an `.update-failing` file, which git ignores; if the post fails,
-the next run tries again. Set the URL on the cron line or in a file outside the
-repo, never in the repo itself:
+Slack naming the step that failed, with the last lines of its output: once per
+outage, and again when updates resume. It remembers an alert was sent with an
+`.update-failing` file, which git ignores; if the post fails, the next run
+tries again. The alert is built without Python, so it still goes out when mise
+or uv is what's broken (it does need `curl`). Set the URL on the cron line or
+in a file outside the repo, never in the repo itself:
 
 ```cron
 17 * * * * PATH=/home/you/.local/bin:/usr/bin:/bin SLACK_WEBHOOK_URL=https://hooks.slack.com/... /path/to/connor_watch/update.sh >> /path/to/update.log 2>&1
 ```
 
-A failing `git pull` or `git push` stops the script too, but only shows up in
-the log.
+If a commit was made but its push failed, the next run pushes it ("Pushed N
+earlier unpushed commit(s)"), even if there's no new data.
+
+Only one run works at a time. A run takes a lock, the `.update.lock/` folder
+(which git ignores), and removes it when it exits:
+
+- If another run is still going, the new one logs "another run is in progress"
+  and exits 0 without alerting.
+- If the run holding the lock is no longer running (it was killed, or the
+  machine rebooted), the lock is stale: the new run logs "reclaimed stale
+  lock" and carries on.
+- If the run holding the lock is still running after 2 hours, it has probably
+  hung. The new run alerts ("update failed at lock") and exits 1, without
+  touching the lock. Check the process named in the alert (its PID is in
+  `.update.lock/pid`), kill it if it's stuck, and remove `.update.lock/` if
+  it's still there. The next run then carries on as normal.
 
 ## Files
 
