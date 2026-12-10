@@ -32,6 +32,18 @@ const Core = (() => {
     return { g, a: pts - g, pts };
   }
 
+  // The line under the hero number: his line so far and what's left, e.g.
+  // "30 points in 12 games played (2.50 per game), missed 2 · 70 of 84 games
+  // remaining". Plain text. prerender.py writes the same line for the first
+  // paint; tests/fixtures/prerender_cases.json keeps the two in step.
+  function heroNote({ points, gp, missed, remaining, total }) {
+    const perGame = gp ? points / gp : 0;
+    return `${points} ${plural(points, "point")} in ${gp} ${plural(gp, "game")} played` +
+      ` (${perGame.toFixed(2)} per game)` +
+      (missed ? `, missed ${missed}` : "") +
+      ` · ${remaining} of ${total} ${plural(total, "game")} remaining`;
+  }
+
   // The line under the hero: what it takes to reach 200, or Gretzky's 215.
   // Returns HTML. s is { points, projPoints, remaining, perGame }.
   function chaseText({ points, projPoints, remaining, perGame }) {
@@ -264,7 +276,7 @@ const Core = (() => {
   }
 
   return {
-    plural, project, projectAt, projectSplit, chaseText,
+    plural, project, projectAt, projectSplit, heroNote, chaseText,
     resultText, optionText, tooltipLine,
     localGameDay, isOtherDay, whenText, fmtDay,
     TEAMS, KEYS, enrichGames, computeStreaks, bestPerPlayer, rankRows, halfwayStats,

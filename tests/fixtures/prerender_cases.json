@@ -1,0 +1,82 @@
+[
+  {
+    "name": "a projection on exactly x.5 rounds up (2.5 -> 3)",
+    "inputs": {
+      "points": 1,
+      "gp": 2,
+      "missed": 0,
+      "remaining": 3,
+      "total": 5,
+      "goals": 1,
+      "assists": 0
+    },
+    "projected": 3,
+    "hero_note": "1 point in 2 games played (0.50 per game) · 3 of 5 games remaining",
+    "description": "Connor McDavid is on pace for 3 points this season (1 in 2 games). Can he reach 200?",
+    "og_title": "Connor Watch: on pace for 3 points"
+  },
+  {
+    "name": "1 point in 1 game: singulars",
+    "inputs": {
+      "points": 1,
+      "gp": 1,
+      "missed": 0,
+      "remaining": 0,
+      "total": 1,
+      "goals": 0,
+      "assists": 1
+    },
+    "projected": 1,
+    "hero_note": "1 point in 1 game played (1.00 per game) · 0 of 1 game remaining",
+    "description": "Connor McDavid is on pace for 1 points this season (1 in 1 games). Can he reach 200?",
+    "og_title": "Connor Watch: on pace for 1 points"
+  },
+  {
+    "name": "missed games",
+    "inputs": {
+      "points": 30,
+      "gp": 12,
+      "missed": 2,
+      "remaining": 70,
+      "total": 84,
+      "goals": 12,
+      "assists": 18
+    },
+    "projected": 205,
+    "hero_note": "30 points in 12 games played (2.50 per game), missed 2 · 70 of 84 games remaining",
+    "description": "Connor McDavid is on pace for 205 points this season (30 in 12 games). Can he reach 200?",
+    "og_title": "Connor Watch: on pace for 205 points"
+  },
+  {
+    "name": "season over",
+    "inputs": {
+      "points": 150,
+      "gp": 80,
+      "missed": 4,
+      "remaining": 0,
+      "total": 84,
+      "goals": 55,
+      "assists": 95
+    },
+    "projected": 150,
+    "hero_note": "150 points in 80 games played (1.88 per game), missed 4 · 0 of 84 games remaining",
+    "description": "Connor McDavid is on pace for 150 points this season (150 in 80 games). Can he reach 200?",
+    "og_title": "Connor Watch: on pace for 150 points"
+  },
+  {
+    "name": "typical mid-season line",
+    "inputs": {
+      "points": 62,
+      "gp": 30,
+      "missed": 0,
+      "remaining": 54,
+      "total": 84,
+      "goals": 24,
+      "assists": 38
+    },
+    "projected": 174,
+    "hero_note": "62 points in 30 games played (2.07 per game) · 54 of 84 games remaining",
+    "description": "Connor McDavid is on pace for 174 points this season (62 in 30 games). Can he reach 200?",
+    "og_title": "Connor Watch: on pace for 174 points"
+  }
+]

@@ -1,7 +1,14 @@
 // Tests for docs/core.js. Run with: node --test tests/js/*.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { plural, project, projectAt, projectSplit, chaseText } = require("../../docs/core.js");
+const path = require("node:path");
+const fs = require("node:fs");
+const { plural, project, projectAt, projectSplit, heroNote, chaseText } = require("../../docs/core.js");
+
+// Shared with tests/test_prerender.py, so core.js and prerender.py are checked
+// against the same expected numbers and text.
+const CASES = JSON.parse(fs.readFileSync(
+  path.join(__dirname, "..", "fixtures", "prerender_cases.json"), "utf8"));
 
 // Games in the shape the page has after enrichGames().
 const playedGame = (goals, assists) => ({ completed: true, played: true, goals, assists });
@@ -124,3 +131,12 @@ test("chaseText: one game left says game, not games", () => {
   assert.match(text, /<b>1<\/b> game[ )]/);
   assert.doesNotMatch(text, /games/);
 });
+
+for (const c of CASES) {
+  test(`shared prerender case: ${c.name}`, () => {
+    const { points, gp, missed, remaining, total, goals, assists } = c.inputs;
+    assert.equal(heroNote({ points, gp, missed, remaining, total }), c.hero_note);
+    assert.equal(Math.round(project(points, gp, remaining)), c.projected);
+    assert.equal(projectSplit(goals, assists, gp, remaining).pts, c.projected);
+  });
+}

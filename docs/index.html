@@ -631,7 +631,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Pure helpers from core.js (shared with the Node tests).
   const {
-    plural, project, projectAt, projectSplit, chaseText, resultText, optionText, tooltipLine,
+    plural, project, projectAt, projectSplit, heroNote, chaseText, resultText, optionText, tooltipLine,
     whenText, fmtDay, localGameDay, isOtherDay,
     enrichGames, computeStreaks, rankRows, halfwayStats,
   } = Core;
@@ -1276,10 +1276,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     document.getElementById("proj-points").textContent = projPoints;
     document.getElementById("hero-note").textContent =
-      `${points} ${plural(points, "point")} in ${gp} ${plural(gp, "game")} played` +
-      ` (${perGame.toFixed(2)} per game)` +
-      (missed ? `, missed ${missed}` : "") +
-      ` · ${remaining} of ${games.length} ${plural(games.length, "game")} remaining`;
+      heroNote({ points, gp, missed, remaining, total: games.length });
 
     // What it takes to get to 200, next to what he is actually doing.
     document.getElementById("chase").innerHTML =

@@ -55,8 +55,9 @@ def plural(n, word):
 def render(page, s):
     """Return page with the hero and meta tags filled in from summary s."""
     proj = s["projected"]
-    # Keep this in step with the hero-note line that main() writes in index.html,
-    # so the first paint doesn't flash a different string.
+    # Keep this in step with heroNote() in docs/core.js, so the first paint
+    # doesn't flash a different string; tests/fixtures/prerender_cases.json
+    # checks both against the same expected text.
     note = (f'{s["points"]} {plural(s["points"], "point")} in {s["gp"]} '
             f'{plural(s["gp"], "game")} played '
             f'({s["points"] / s["gp"]:.2f} per game)'

@@ -1,10 +1,14 @@
 """Tests for prerender.py: the summary, rounding, and the page substitutions."""
+import json
 import os
 import unittest
 
 import prerender
 
 INDEX_HTML = os.path.join(prerender.HERE, "docs", "index.html")
+# Shared with tests/js/core.test.js, so prerender.py and the page's core.js
+# are checked against the same expected numbers and text.
+CASES_JSON = os.path.join(prerender.HERE, "tests", "fixtures", "prerender_cases.json")
 
 
 def played(g, a):
@@ -119,6 +123,41 @@ class RenderTest(unittest.TestCase):
         self.assertIn("const HALFWAY = SEASON_GAMES / 2;", page)
         self.assertIn("const SEASON_GAMES = 84;", page)
         self.assertEqual(prerender.HALFWAY, 84 // 2)
+
+
+def case_games(c):
+    """A games.json season matching a fixture case's inputs: his goals and
+    assists spread over the games he played, then the missed games, then the
+    remaining (upcoming) ones."""
+    games = []
+    for i in range(c["gp"]):
+        games.append(played(c["goals"] if i == 0 else 0, c["assists"] if i == 0 else 0))
+    games += [MISSED] * c["missed"] + [UPCOMING] * c["remaining"]
+    assert len(games) == c["total"]
+    return games
+
+
+class SharedCasesTest(unittest.TestCase):
+    """prerender.py against tests/fixtures/prerender_cases.json, which the
+    Node tests check core.js against too."""
+
+    def test_cases(self):
+        with open(CASES_JSON, encoding="utf-8") as f:
+            cases = json.load(f)
+        self.assertGreaterEqual(len(cases), 5)
+        for case in cases:
+            with self.subTest(case["name"]):
+                c = case["inputs"]
+                self.assertEqual(c["goals"] + c["assists"], c["points"])
+                s = prerender.summarize(case_games(c))
+                self.assertEqual(s["projected"], case["projected"])
+                self.assertEqual({k: s[k] for k in ("points", "gp", "missed", "remaining", "total")},
+                                 {k: c[k] for k in ("points", "gp", "missed", "remaining", "total")})
+                out = prerender.render(PAGE, s)
+                self.assertIn(f'<div class="sb-sub" id="hero-note">{case["hero_note"]}</div>', out)
+                self.assertIn(f'<meta name="description" content="{case["description"]}">', out)
+                self.assertIn(f'<meta property="og:description" content="{case["description"]}">', out)
+                self.assertIn(f'<meta property="og:title" content="{case["og_title"]}">', out)
 
 
 if __name__ == "__main__":
