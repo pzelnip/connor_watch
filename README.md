@@ -71,6 +71,8 @@ The `Makefile` wraps the scripts above:
 
 ```sh
 make test   # run the Python and JavaScript tests
+make lint   # lint the shell scripts (shellcheck) and Python (ruff); CI runs this too
+            # (needs shellcheck, and uv or pipx to fetch the pinned ruff)
 make run    # serve the site locally and open it in a browser
 make preview  # serve a deploy-like build (SHA stamped, prerendered) on port 9298
 make build DIR=path  # apply the deploy transforms to a copy of docs/ in place

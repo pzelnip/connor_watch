@@ -52,11 +52,11 @@ def in_ranges(char, ranges):
 def parse_sources():
     """SOURCES.md's "### <file>.woff2" sections, as {file: {"url", "sha256", "range"}}."""
     sources = {}
-    for section in re.split(r"^### ", read(SOURCES_MD), flags=re.M)[1:]:
+    for section in re.split(r"^### ", read(SOURCES_MD), flags=re.MULTILINE)[1:]:
         name, _, body = section.partition("\n")
         if not name.endswith(".woff2"):
             continue
-        fields = dict(re.findall(r"^- ([\w-]+): (.*)$", body, re.M))
+        fields = dict(re.findall(r"^- ([\w-]+): (.*)$", body, re.MULTILINE))
         sources[name] = {
             "url": fields["URL"],
             "sha256": fields["SHA-256"].strip("`"),
@@ -132,7 +132,7 @@ class CoreScriptTest(unittest.TestCase):
     def test_says_so_if_core_js_doesnt_load(self):
         # Without the check, the first use of Core throws and the page is left
         # half drawn with no explanation.
-        inline = re.search(r"<script>(.*?)</script>", self.page, re.S)
+        inline = re.search(r"<script>(.*?)</script>", self.page, re.DOTALL)
         self.assertIsNotNone(inline, "no inline <script> found")
         script = inline.group(1)
         unpack = script.find("= Core;")
@@ -149,7 +149,7 @@ class CoreScriptTest(unittest.TestCase):
         # scripts only run just before DOMContentLoaded. So the inline script
         # must do nothing before then: its first statement registers the
         # handler, and everything else (the Core check included) is inside it.
-        inline = re.search(r"<script>(.*?)</script>", self.page, re.S)
+        inline = re.search(r"<script>(.*?)</script>", self.page, re.DOTALL)
         self.assertIsNotNone(inline, "no inline <script> found")
         script = inline.group(1).strip()
         opener = 'document.addEventListener("DOMContentLoaded", () => {'
@@ -176,7 +176,7 @@ class DeployTest(unittest.TestCase):
     def notify_script(self):
         """The run: script of the Slack notify step, as a list of lines."""
         m = re.search(r"- name: Notify Slack.*?\n        run: \|\n(.*?)(?=\n\S|\n    \S|\Z)",
-                      read(DEPLOY_YML), re.S)
+                      read(DEPLOY_YML), re.DOTALL)
         self.assertIsNotNone(m, "no Notify Slack step with a run: | script")
         return [line.strip() for line in m.group(1).splitlines()]
 
@@ -200,7 +200,7 @@ class DeployTest(unittest.TestCase):
 
 def section(page, id_):
     """The inner HTML of the page's <section id="id_">."""
-    m = re.search(rf'<section\b[^>]*\bid="{id_}"[^>]*>(.*?)</section>', page, re.S)
+    m = re.search(rf'<section\b[^>]*\bid="{id_}"[^>]*>(.*?)</section>', page, re.DOTALL)
     if not m:
         raise AssertionError(f'no <section id="{id_}"> in the page')
     return m.group(1)
@@ -208,7 +208,7 @@ def section(page, id_):
 
 def function_source(page, name):
     """The source of a top-level function in the inline script."""
-    m = re.search(rf"\n  (?:async )?function {name}\(.*?\n  \}}\n", page, re.S)
+    m = re.search(rf"\n  (?:async )?function {name}\(.*?\n  \}}\n", page, re.DOTALL)
     if not m:
         raise AssertionError(f"no function {name}() in the page")
     return m.group(0)

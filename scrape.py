@@ -35,13 +35,13 @@ import argparse
 import json
 import os
 import re
-import sys
 import socket
+import sys
 import tempfile
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 PLAYER_ID = 8478402  # Connor McDavid
 TEAM = "EDM"
@@ -137,7 +137,7 @@ def build_games(schedule, game_log, now=None, boxscore=fetch_boxscore_stats):
     left as upcoming: reason is "log lag" (error None) or "box score
     unavailable" (error the BoxscoreUnavailable raised).
     """
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     stats = {g["gameId"]: g for g in game_log}
     tentative, pending = [], []
     season = sorted((g for g in schedule if g["gameType"] == 2),
@@ -169,7 +169,7 @@ def build_games(schedule, game_log, now=None, boxscore=fetch_boxscore_stats):
             final = False
             pending.append((game, "box score unavailable", unavailable))
         elif final and s is None:
-            start = datetime.fromisoformat(g["startTimeUTC"].replace("Z", "+00:00"))
+            start = datetime.fromisoformat(g["startTimeUTC"])
             if now - start < LOG_LAG:
                 final = False
                 pending.append((game, "log lag", None))
@@ -388,7 +388,9 @@ def write_games(games, path):
     """Write games to path atomically: the old file stays whole until the
     new one is complete, and no temp file is left behind on failure."""
     folder = os.path.dirname(os.path.abspath(path))
-    tmp = tempfile.NamedTemporaryFile(
+    # Not a with block: the file is closed by `with tmp` below, but must
+    # outlive it to be renamed into place.
+    tmp = tempfile.NamedTemporaryFile(  # noqa: SIM115
         "w", dir=folder, prefix=".games-", suffix=".tmp", delete=False,
         encoding="utf-8")
     try:

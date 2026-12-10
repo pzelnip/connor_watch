@@ -6,6 +6,7 @@ cd "$(dirname "$0")/docs" || exit 1
 URL=http://localhost:9297/
 python3 -m http.server 9297 --bind 127.0.0.1 &
 SERVER_PID=$!
+# shellcheck disable=SC2064 # expand $SERVER_PID now, on purpose
 trap "kill $SERVER_PID" EXIT
 sleep 1
 # macOS has open, most Linux desktops xdg-open; otherwise just say where it is.

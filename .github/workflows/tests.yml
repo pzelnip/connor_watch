@@ -29,6 +29,14 @@ jobs:
         with:
           node-version-file: .tool-versions
 
+      # make lint is the one definition of linting. shellcheck is on GitHub's
+      # Ubuntu runners today; install it if the image ever drops it. ruff
+      # runs through pipx, which the runners have.
+      - name: Lint
+        run: |
+          command -v shellcheck >/dev/null || sudo apt-get install -y shellcheck
+          make lint
+
       - name: Python tests
         run: python3 -m unittest discover -s tests -t . -v
 

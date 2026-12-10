@@ -15,9 +15,9 @@ class PythonVersionTest(unittest.TestCase):
     # Regular expressions rather than tomllib, so this runs on Pythons older
     # than 3.11 too.
     def test_pyproject_pins_the_tool_versions_python(self):
-        tool = re.search(r"^python\s+(\S+)\s*$", read(".tool-versions"), re.M)
+        tool = re.search(r"^python\s+(\S+)\s*$", read(".tool-versions"), re.MULTILINE)
         self.assertIsNotNone(tool, "no python line in .tool-versions")
-        pin = re.search(r'^requires-python\s*=\s*"([^"]*)"', read("pyproject.toml"), re.M)
+        pin = re.search(r'^requires-python\s*=\s*"([^"]*)"', read("pyproject.toml"), re.MULTILINE)
         self.assertIsNotNone(pin, "no requires-python in pyproject.toml")
         self.assertEqual(
             pin.group(1), "==" + tool.group(1),

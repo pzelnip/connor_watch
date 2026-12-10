@@ -45,6 +45,7 @@ check_woff2() { # file
 # Fail if the names on stdin (one per line) aren't exactly the six faces.
 check_faces() {
     got=$(sort)
+    # shellcheck disable=SC2086 # split the space-separated list into words
     want=$(printf '%s\n' $FACES | sort)
     [ "$got" = "$want" ] || die "expected faces:
 $want

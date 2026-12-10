@@ -1,12 +1,17 @@
 # Common tasks. Each target just calls the script that does the work, so it
 # behaves exactly the same as running that script by hand.
 
-.PHONY: help test run preview build clean
+.PHONY: help test lint run preview build clean
+
+# ruff runs from uv's tool cache, or pipx's, so it's never a project dependency.
+RUFF_VERSION = 0.17.7
+RUFF = $(shell command -v uv >/dev/null 2>&1 && echo "uvx ruff@$(RUFF_VERSION)" || echo "pipx run ruff==$(RUFF_VERSION)")
 
 # The default target, so plain `make` lists what's available.
 help:
 	@echo "Targets:"
 	@echo "  make test   Run the Python and JavaScript tests"
+	@echo "  make lint   Lint the shell scripts (shellcheck) and Python (ruff)"
 	@echo "  make run    Serve docs/ locally and open it in a browser"
 	@echo "  make preview  Serve a deploy-like build of docs/ on port 9298"
 	@echo "  make build DIR=...  Apply the deploy transforms to DIR in place"
@@ -14,6 +19,12 @@ help:
 
 test:
 	./run_tests.sh
+
+# The paths are explicit so .venv/, docs/ and lighthouse-reports/ are never
+# scanned. CI runs this target, so it's the one definition of linting.
+lint:
+	shellcheck -s sh update.sh run_tests.sh dev_server.sh scripts/*.sh
+	$(RUFF) check scrape.py prerender.py tests/
 
 run:
 	./dev_server.sh

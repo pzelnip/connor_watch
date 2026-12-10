@@ -94,7 +94,7 @@ take_lock() {
 }
 
 if ! take_lock; then
-    pid= started=
+    pid='' started=''
     if [ -f "$LOCK/pid" ]; then
         read -r pid started < "$LOCK/pid" || true
     fi
@@ -118,8 +118,8 @@ fi
 # isn't installed; pyproject.toml stops uv from downloading its own instead.
 STEP=mise
 if ! OUT=$(mise which python 2>&1); then
-    OUT="$OUT
-No mise Python for .tool-versions: run 'mise install python' here"
+    OUT=$(printf '%s\n%s' "$OUT" \
+        "No mise Python for .tool-versions: run 'mise install python' here")
     exit 1
 fi
 UV_PYTHON=$OUT

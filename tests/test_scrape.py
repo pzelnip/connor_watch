@@ -6,17 +6,17 @@ import os
 import stat
 import tempfile
 import unittest
+from datetime import UTC, datetime, timedelta
 from unittest import mock
-from datetime import datetime, timedelta, timezone
 
 import scrape
 
-NOW = datetime(2026, 12, 7, 18, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 7, 18, 0, tzinfo=UTC)
 
 
 def iso(dt):
     """A datetime in the API's startTimeUTC format."""
-    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def sched(game_id, start, *, home=True, opp="VAN", state="OFF",
@@ -232,15 +232,15 @@ class FetchBoxscoreStatsTest(unittest.TestCase):
         for exc in (OSError("timed out"),
                     json.JSONDecodeError("Expecting value", "", 0)):
             with self.subTest(exc=type(exc).__name__):
-                with mock.patch.object(scrape, "fetch_json", side_effect=exc):
-                    with self.assertRaises(scrape.BoxscoreUnavailable) as cm:
-                        scrape.fetch_boxscore_stats(1)
+                with mock.patch.object(scrape, "fetch_json", side_effect=exc), \
+                        self.assertRaises(scrape.BoxscoreUnavailable) as cm:
+                    scrape.fetch_boxscore_stats(1)
                 self.assertIs(cm.exception.__cause__, exc)
 
     def test_missing_player_by_game_stats_fails_loudly(self):
-        with mock.patch.object(scrape, "fetch_json", return_value={}):
-            with self.assertRaises(KeyError):
-                scrape.fetch_boxscore_stats(1)
+        with mock.patch.object(scrape, "fetch_json", return_value={}), \
+                self.assertRaises(KeyError):
+            scrape.fetch_boxscore_stats(1)
 
     def test_loaded_without_him_is_none(self):
         box = {"playerByGameStats": {"homeTeam": {"forwards": [{"playerId": 1}]}}}
@@ -266,7 +266,7 @@ class FetchJsonTest(unittest.TestCase):
                 mock.patch.object(scrape.time, "sleep") as sleep:
             try:
                 result = scrape.fetch_json("https://example.test/x")
-            except Exception as e:
+            except (OSError, ValueError) as e:  # what fetch_json can raise here
                 result = e
         return result, urlopen.call_count, [c.args[0] for c in sleep.call_args_list]
 
@@ -553,15 +553,15 @@ class WriteGamesTest(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(os.stat(self.path).st_mode), 0o644)
 
     def test_failure_in_dump(self):
-        with mock.patch.object(scrape.json, "dump", side_effect=ValueError("boom")):
-            with self.assertRaises(ValueError):
-                scrape.write_games(season(total=3), self.path)
+        with mock.patch.object(scrape.json, "dump", side_effect=ValueError("boom")), \
+                self.assertRaises(ValueError):
+            scrape.write_games(season(total=3), self.path)
         self.assertOriginalOnly()
 
     def test_failure_in_replace(self):
-        with mock.patch.object(scrape.os, "replace", side_effect=OSError("boom")):
-            with self.assertRaises(OSError):
-                scrape.write_games(season(total=3), self.path)
+        with mock.patch.object(scrape.os, "replace", side_effect=OSError("boom")), \
+                self.assertRaises(OSError):
+            scrape.write_games(season(total=3), self.path)
         self.assertOriginalOnly()
 
 
@@ -591,7 +591,7 @@ class FakeApi:
 def api_season(completed=40, total=84):
     """(schedule, game log) for a season, relative to the real clock: the
     completed games ended at least a day ago, the rest are in the future."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     schedule = []
     for i in range(total):
         game_id = FIRST_ID + i
