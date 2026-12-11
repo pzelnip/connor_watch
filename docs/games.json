@@ -544,7 +544,15 @@
             "start": "2026-12-11T00:00:00Z",
             "oppon": "BUF",
             "home": false,
-            "played": false
+            "played": true,
+            "edm_score": 3,
+            "opp_score": 1,
+            "g": 2,
+            "a": 1,
+            "sog": 5,
+            "+/-": 1,
+            "toi": "24:27",
+            "tentative": true
         },
         {
             "id": 2026020520,
