@@ -225,9 +225,11 @@ failing, `git commit` or `git push`), `update.sh` exits with status 1 and the
 output goes to the log (and cron's mail, if `MAILTO` is set). If the
 `SLACK_WEBHOOK_URL` environment variable is set, it also posts an alert to
 Slack naming the step that failed, with the last lines of its output: once per
-outage, and again when updates resume. It remembers an alert was sent with an
-`.update-failing` file, which git ignores; if the post fails, the next run
-tries again. The alert is built without Python, so it still goes out when mise
+outage. It remembers an alert was sent with an `.update-failing` file, which
+git ignores; if the failure alert's post fails, the next run tries again. Once
+a run's pull, scrape and every push have succeeded, it posts "updates resumed"
+and removes the file. That post is best-effort: the file is removed even if it
+fails, so the next real failure still alerts. The alert is built without Python, so it still goes out when mise
 or uv is what's broken (it does need `curl`). Set the URL on the cron line or
 in a file outside the repo, never in the repo itself:
 

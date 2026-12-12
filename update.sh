@@ -10,7 +10,9 @@
 # non-zero. If SLACK_WEBHOOK_URL is set (in the cron environment, never in the
 # repo), it also posts one alert per outage, naming the step that failed, and
 # another when updates resume. .update-failing remembers that an alert went
-# out.
+# out. "Updates resumed" is only sent once the pull, scrape and every push
+# have succeeded, and is best-effort: the marker is removed even if that post
+# fails, so the next real failure still alerts.
 #
 # Only one run works at a time: a run takes the .update.lock directory and
 # removes it when it exits. A run that finds the lock held by a live process
@@ -87,6 +89,15 @@ run() {
     [ -z "$OUT" ] || printf '%s\n' "$OUT"
 }
 
+# Called just before each successful exit. Removes the marker whatever
+# happens to the post (see the header).
+resumed() {
+    if [ -e "$MARKER" ]; then
+        alert "connor_watch: updates resumed" || true
+        rm -f "$MARKER"
+    fi
+}
+
 take_lock() {
     mkdir "$LOCK" 2>/dev/null || return 1
     HAVE_LOCK=1
@@ -130,11 +141,6 @@ echo "uv: $(uv --version 2>&1 || echo 'not found'), mise: $(mise --version 2>&1)
 run pull git pull -q --rebase
 run scrape uv run --quiet scrape.py "$@"
 
-if [ -e "$MARKER" ]; then
-    alert "connor_watch: updates resumed" || true
-    rm -f "$MARKER"
-fi
-
 # A commit an earlier run couldn't push: push it now, or it's stranded (this
 # run would see no change in games.json, since it's already committed).
 STEP=push
@@ -147,6 +153,7 @@ fi
 
 if git diff --quiet docs/games.json; then
     echo "No new data"
+    resumed
     exit 0
 fi
 
@@ -154,3 +161,4 @@ run commit git add docs/games.json
 run commit git commit -q -m "Update game data ($NOW)"
 run push git push -q
 echo "Pushed update"
+resumed
