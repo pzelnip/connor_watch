@@ -34,10 +34,10 @@ overridden, after a person has looked at the reasons.
 Usage: python3 scrape.py [--season 20262027] [--out docs/games.json] [--force]
 """
 import argparse
+import http.client
 import json
 import os
 import re
-import socket
 import sys
 import tempfile
 import time
@@ -70,13 +70,24 @@ MAX_TENTATIVE = 3
 RETRY_DELAYS = (2, 5)
 
 
+# Errors raised while reading a response that are worth retrying: the
+# connection dropped mid-body or before a status line. Deliberately not all of
+# http.client.HTTPException: InvalidURL and the like are permanent.
+TRANSIENT_HTTP = (http.client.IncompleteRead, http.client.BadStatusLine)
+
+
 def _retryable(e):
-    """Whether a failed request is worth trying again: server errors, rate
-    limiting, connection failures and timeouts, but not other 4xx errors or
-    a response that doesn't decode."""
+    """Whether a failed request is worth trying again: server errors (5xx)
+    and rate limiting (429); any other OSError (URLError, timeouts,
+    connection resets, including ones raised while reading the body); and
+    TRANSIENT_HTTP (IncompleteRead, BadStatusLine). Not other 4xx errors,
+    other http.client.HTTPExceptions, or a response that doesn't decode
+    (json.JSONDecodeError)."""
+    # First, and returning either way: HTTPError is an OSError, so a 404
+    # mustn't fall through to the OSError rule.
     if isinstance(e, urllib.error.HTTPError):
         return e.code >= 500 or e.code == 429
-    return isinstance(e, (urllib.error.URLError, TimeoutError, socket.timeout))
+    return isinstance(e, (OSError, *TRANSIENT_HTTP))
 
 
 def fetch_json(url):
@@ -101,13 +112,16 @@ def fetch_boxscore_stats(game_id):
     """His line from a game's box score, in game-log field names, or None if
     the box score loaded and he isn't in it (didn't dress).
 
-    Raises BoxscoreUnavailable if the box score can't be fetched or decoded.
+    Raises BoxscoreUnavailable if the box score can't be fetched or decoded:
+    an OSError (network failure, HTTP error, timeout, dropped connection),
+    one of TRANSIENT_HTTP (a truncated response) or a json.JSONDecodeError,
+    once fetch_json's retries are used up.
     A box score that loads but isn't shaped as expected raises KeyError, so
     a schema change fails loudly rather than reading as "didn't dress".
     """
     try:
         box = fetch_json(BOXSCORE_URL.format(game_id=game_id))
-    except (OSError, json.JSONDecodeError) as e:
+    except (OSError, *TRANSIENT_HTTP, json.JSONDecodeError) as e:
         raise BoxscoreUnavailable(str(e) or type(e).__name__) from e
     for team in box["playerByGameStats"].values():
         for group in team.values():

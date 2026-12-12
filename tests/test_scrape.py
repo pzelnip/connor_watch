@@ -1,5 +1,6 @@
 """Tests for scrape.py, using API-shaped fixtures and no network."""
 import contextlib
+import http.client
 import io
 import json
 import os
@@ -230,6 +231,7 @@ class BuildGamesTest(unittest.TestCase):
 class FetchBoxscoreStatsTest(unittest.TestCase):
     def test_transport_and_decode_failures_are_unavailable(self):
         for exc in (OSError("timed out"),
+                    http.client.IncompleteRead(b""),
                     json.JSONDecodeError("Expecting value", "", 0)):
             with self.subTest(exc=type(exc).__name__):
                 with mock.patch.object(scrape, "fetch_json", side_effect=exc), \
@@ -248,14 +250,34 @@ class FetchBoxscoreStatsTest(unittest.TestCase):
             self.assertIsNone(scrape.fetch_boxscore_stats(1))
 
 
+class ReadFails:
+    """A FetchJsonTest effect: urlopen returns a response, but reading its
+    body raises `exc`."""
+
+    def __init__(self, exc):
+        self.exc = exc
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        return False
+
+    def read(self, *args):
+        raise self.exc
+
+
 class FetchJsonTest(unittest.TestCase):
     def fetch(self, *effects):
         """fetch_json with urlopen giving `effects` in turn (an exception is
-        raised, anything else is the response body), as (result or
-        exception, urlopen calls, sleeps)."""
+        raised, a ReadFails is a response whose body can't be read, anything
+        else is the response body), as (result or exception, urlopen calls,
+        sleeps)."""
         def response(effect):
             if isinstance(effect, BaseException):
                 raise effect
+            if isinstance(effect, ReadFails):
+                return effect
             if isinstance(effect, bytes):
                 return io.BytesIO(effect)
             return io.BytesIO(json.dumps(effect).encode())
@@ -266,7 +288,8 @@ class FetchJsonTest(unittest.TestCase):
                 mock.patch.object(scrape.time, "sleep") as sleep:
             try:
                 result = scrape.fetch_json("https://example.test/x")
-            except (OSError, ValueError) as e:  # what fetch_json can raise here
+            # What fetch_json can raise here.
+            except (OSError, ValueError, http.client.HTTPException) as e:
                 result = e
         return result, urlopen.call_count, [c.args[0] for c in sleep.call_args_list]
 
@@ -298,6 +321,21 @@ class FetchJsonTest(unittest.TestCase):
     def test_persistent_timeout_raises_after_three_attempts(self):
         errors = [TimeoutError("t1"), TimeoutError("t2"), TimeoutError("t3")]
         self.assertEqual(self.fetch(*errors), (errors[2], 3, [2, 5]))
+
+    def test_failure_reading_body_retried(self):
+        for exc in (ConnectionResetError(), http.client.IncompleteRead(b"")):
+            with self.subTest(exc=type(exc).__name__):
+                self.assertEqual(self.fetch(ReadFails(exc), {"ok": 1}),
+                                 ({"ok": 1}, 2, [2]))
+
+    def test_other_http_exception_not_retried(self):
+        error = http.client.InvalidURL("x")
+        self.assertEqual(self.fetch(error, {"ok": 1}), (error, 1, []))
+
+    def test_persistent_reset_raises_after_three_attempts(self):
+        errors = [ConnectionResetError(f"r{i}") for i in range(3)]
+        self.assertEqual(self.fetch(*map(ReadFails, errors)),
+                         (errors[2], 3, [2, 5]))
 
 
 # ---- check_games ----
