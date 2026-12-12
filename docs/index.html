@@ -1343,10 +1343,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const lastTeamGame = completed[completed.length - 1];
     const where = g => (g.home_game ? "vs" : "@");
     let footer = last
-      ? `Last game: ${last.date} ${where(last)} ${last.opponent_full} (${last.goals}G ${last.assists}A). `
+      ? `Last game: ${fmtDate(last.date, { month: "short", day: "numeric" })} ${where(last)} ${last.opponent_full} (${last.goals}G ${last.assists}A). `
       : "";
     if (!lastTeamGame.played) {
-      footer += `Missed the Oilers' most recent game (${lastTeamGame.date} ${where(lastTeamGame)} ${lastTeamGame.opponent_full}). `;
+      footer += `Missed the Oilers' most recent game (${fmtDate(lastTeamGame.date, { month: "short", day: "numeric" })} ${where(lastTeamGame)} ${lastTeamGame.opponent_full}). `;
     }
     footer += `Projections assume he plays every remaining game at his current per-game pace.`;
     document.getElementById("footer").textContent = footer;
