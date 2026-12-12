@@ -52,6 +52,11 @@ page's structure, and use only the standard library. The JavaScript tests
 built-in test runner, so there's nothing to `npm install`. If Node isn't set
 up, `run_tests.sh` runs the Python tests and says it skipped the rest.
 
+The Python tests also cover `update.sh` (`tests/test_update_sh.py`): it's run
+in throwaway git repos with fake `mise`, `uv` and `curl`, through its failure
+alerts, the stranded-commit push and the lock. They use `/bin/sh`; set
+`UPDATE_SH_SHELL=dash` to run them the way CI's `/bin/sh` does.
+
 CI runs the JavaScript tests once in each time zone listed in
 `tests/js/timezones.txt`, since game days depend on the viewer's zone. To do
 the same locally, run `ALL_TZ=1 ./run_tests.sh`.
