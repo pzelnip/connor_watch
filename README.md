@@ -139,8 +139,8 @@ are placeholders until they're played.
 
 ### The guard against bad data
 
-Before writing, `scrape.py` compares the new games with the file it would
-replace. If anything looks wrong it prints every reason, leaves `games.json`
+Before writing, `scrape.py` checks the new games' fields and compares them,
+and their season, with the file it would replace. If anything looks wrong it prints every reason, leaves `games.json`
 (and so the live site) as it was, and exits with status 1. The file is also
 written atomically, so a crash never leaves it half-written.
 
@@ -148,16 +148,30 @@ Refused even with `--force`:
 
 - fewer than 40 games (no real season is that short), including none
 - a game with no `id`, or two games with the same `id`
+- a game field that isn't shaped as expected (e.g. an opponent that isn't
+  three capital letters, a negative score, stats on a game he didn't play).
+  The first five such fields are listed, followed by a count of the rest.
+- a season earlier than the one in the file
 
 Refused unless `--force`:
 
-- the old file is missing, doesn't parse, or has fewer than 80 games
+- the old file is missing, doesn't parse, isn't a `{"games": [...]}` object,
+  or has fewer than 80 games; and, if so, fewer than 80 new games
+- a different (later) season than the one in the file
 - fewer games, fewer played games or fewer total points than before
 - a game that was completed before is missing or no longer completed
 - every game he played is tentative (none from the game log yet)
 - more than 3 tentative games, or more than 1 new tentative game
 - more than 1 new missed game
 - the old file has no game `id`s, so games can't be matched
+
+Requests to the NHL API are retried twice (after 2 s and 5 s) on network
+failures and timeouts (including a connection dropped mid-response), server
+errors and rate limiting. A final game missing from his game log whose box
+score still can't be fetched or decoded is left as upcoming, and the output
+says so; a later run fills it in. If the file already recorded it as a game he
+missed, it's kept as missed. A box score that loads but isn't shaped as
+expected fails the run loudly, rather than being read as "didn't dress".
 
 After checking the reasons by hand, write the data anyway with:
 
