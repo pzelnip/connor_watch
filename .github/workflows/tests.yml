@@ -37,13 +37,8 @@ jobs:
           command -v shellcheck >/dev/null || sudo apt-get install -y shellcheck
           make lint
 
-      - name: Python tests
-        run: python3 -m unittest discover -s tests -t . -v
-
-      # tests/js/timezones.txt is shared with `ALL_TZ=1 ./run_tests.sh`.
-      - name: JavaScript tests in several time zones
-        run: |
-          while read -r tz; do
-            echo "== TZ=$tz"
-            TZ=$tz node --test tests/js/*.test.js < /dev/null
-          done < tests/js/timezones.txt
+      # The same script as local runs, so the two can't drift apart. ALL_TZ
+      # runs the JavaScript tests in each zone in tests/js/timezones.txt;
+      # REQUIRE_NODE fails rather than skipping them if Node is missing.
+      - name: Tests
+        run: ALL_TZ=1 REQUIRE_NODE=1 ./run_tests.sh

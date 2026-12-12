@@ -59,7 +59,9 @@ alerts, the stranded-commit push and the lock. They use `/bin/sh`; set
 
 CI runs the JavaScript tests once in each time zone listed in
 `tests/js/timezones.txt`, since game days depend on the viewer's zone. To do
-the same locally, run `ALL_TZ=1 ./run_tests.sh`.
+the same locally, run `ALL_TZ=1 ./run_tests.sh`. CI runs
+`ALL_TZ=1 REQUIRE_NODE=1 ./run_tests.sh`: `REQUIRE_NODE=1` makes a missing Node
+fail the run instead of skipping the JavaScript tests.
 
 `tests/js/season.test.js` covers the season logic the page draws from, which
 also lives in `core.js`: turning `games.json` into full game objects, point

@@ -7,6 +7,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INDEX_HTML = os.path.join(ROOT, "docs", "index.html")
 DEPLOY_YML = os.path.join(ROOT, ".github", "workflows", "deploy.yml")
+TESTS_YML = os.path.join(ROOT, ".github", "workflows", "tests.yml")
 BUILD_SH = os.path.join(ROOT, "scripts", "build.sh")
 CORE_TAG = '<script src="core.js?v=__BUILD__" defer></script>'
 FONTS_DIR = os.path.join(ROOT, "docs", "fonts")
@@ -216,6 +217,18 @@ def function_source(page, name):
 
 def tags(html_text, tag):
     return re.findall(rf"<{tag}>(.*?)</{tag}>", html_text)
+
+
+class TestsWorkflowTest(unittest.TestCase):
+    def test_ci_runs_run_tests_sh(self):
+        # One test runner for local runs and CI, so they can't drift apart.
+        self.assertRegex(read(TESTS_YML),
+                         r"run: ALL_TZ=1 REQUIRE_NODE=1 \./run_tests\.sh\b")
+
+    def test_ci_has_no_copy_of_the_runner(self):
+        workflow = read(TESTS_YML)
+        self.assertNotIn("unittest discover", workflow)
+        self.assertNotIn("node --test", workflow)
 
 
 class PlaceholderTest(unittest.TestCase):
