@@ -77,10 +77,11 @@ class FakeBoxscore:
         return self.stats.get(game_id)
 
 
-def build(schedule, game_log=(), boxscore=None, now=NOW):
+def build(schedule, game_log=(), boxscore=None, now=NOW, known_missed=frozenset()):
     boxscore = boxscore or FakeBoxscore()
     games, tentative, pending = scrape.build_games(
-        schedule, list(game_log), now=now, boxscore=boxscore)
+        schedule, list(game_log), now=now, boxscore=boxscore,
+        known_missed=known_missed)
     return games, tentative, pending, boxscore
 
 
@@ -204,6 +205,47 @@ class BuildGamesTest(unittest.TestCase):
         summary = scrape._summary(games)
         self.assertEqual((len(summary["completed"]), summary["missed"]), (0, 0))
 
+    def test_known_missed_boxscore_unavailable_kept_as_missed(self):
+        for age in (2 * DAY, timedelta(hours=1)):  # beyond and inside LOG_LAG
+            with self.subTest(age=age):
+                box = FakeBoxscore(unavailable={1})
+                games, tentative, pending, box = build(
+                    [sched(1, NOW - age, edm_score=1, opp_score=4)], [], box,
+                    known_missed={1})
+                game = games[0]
+                self.assertFalse(game["played"])
+                self.assertEqual((game["edm_score"], game["opp_score"]), (1, 4))
+                for key in ("g", "tentative"):
+                    self.assertNotIn(key, game)
+                self.assertEqual(len(pending), 1)
+                pending_game, reason, error = pending[0]
+                self.assertIs(pending_game, game)
+                self.assertEqual(reason, "box score unavailable, kept as missed")
+                self.assertIsInstance(error, scrape.BoxscoreUnavailable)
+                self.assertEqual(tentative, [])
+                summary = scrape._summary(games)
+                self.assertEqual((len(summary["completed"]), summary["missed"]),
+                                 (1, 1))
+
+    def test_known_missed_in_log_is_played(self):
+        box = FakeBoxscore(unavailable={1})
+        games, tentative, pending, box = build(
+            [sched(1, NOW - 2 * DAY)], [log_entry(1, goals=3)], box,
+            known_missed={1})
+        self.assertTrue(games[0]["played"])
+        self.assertEqual(games[0]["g"], 3)
+        self.assertNotIn("tentative", games[0])
+        self.assertEqual((tentative, pending, box.calls), ([], [], []))
+
+    def test_known_missed_in_boxscore_is_tentative(self):
+        box = FakeBoxscore({1: {"goals": 1, "assists": 0, "shots": 2,
+                                "plusMinus": 0, "toi": "18:00"}})
+        games, tentative, pending, _ = build(
+            [sched(1, NOW - 2 * DAY)], [], box, known_missed={1})
+        self.assertTrue(games[0]["played"])
+        self.assertTrue(games[0]["tentative"])
+        self.assertEqual((tentative, pending), ([games[0]], []))
+
     def test_final_in_neither_at_and_beyond_log_lag(self):
         for age in (scrape.LOG_LAG, scrape.LOG_LAG + timedelta(seconds=1), 5 * DAY):
             with self.subTest(age=age):
@@ -226,6 +268,21 @@ class BuildGamesTest(unittest.TestCase):
         games, *_ = build(schedule, [log_entry(1), log_entry(2)])
         self.assertEqual([g["start"] for g in games],
                          [iso(NOW - 5 * DAY), iso(NOW - 2 * DAY), iso(NOW + 3 * DAY)])
+
+
+class KnownMissedTest(unittest.TestCase):
+    def test_only_completed_untentative_missed_games_with_ids(self):
+        old = season(missed=2, played=40, tentative=1)
+        del old[1]["id"]  # a missed game with no id
+        self.assertEqual(scrape.known_missed(old, None), {FIRST_ID})
+
+    def test_unusable_old_file_gives_nothing(self):
+        self.assertEqual(scrape.known_missed(season(missed=1), "it is missing"),
+                         set())
+        self.assertEqual(
+            scrape.known_missed(season(missed=1, total=scrape.MIN_GAMES - 1),
+                                None),
+            set())
 
 
 class FetchBoxscoreStatsTest(unittest.TestCase):
@@ -716,6 +773,37 @@ class MainTest(unittest.TestCase):
         with open(self.path) as f:
             games = json.load(f)["games"]
         self.assertNotIn("edm_score", games[40])
+
+    def make_game_5_missed(self):
+        """Rewrite the old file with game 5 as a missed game."""
+        with open(self.path) as f:
+            games = json.load(f)["games"]
+        games[5]["played"] = False
+        for key in ("g", "a", "sog", "+/-", "toi", "ppp"):
+            del games[5][key]
+        scrape.write_games(games, self.path, "20262027")
+        self.original = self.read_bytes()
+
+    def test_known_missed_kept_when_boxscore_unavailable(self):
+        self.make_game_5_missed()
+        schedule, log = api_season()
+        del log[5]
+        self.assertEqual(self.run_main(FakeApi(schedule, log, box=None)), 0,
+                         self.err)
+        self.assertIn("box score couldn't be fetched (no box score); "
+                      "kept as missed, as before", self.out)
+        with open(self.path) as f:
+            game = json.load(f)["games"][5]
+        self.assertFalse(game["played"])
+        self.assertIn("edm_score", game)
+
+    def test_known_missed_in_log_is_played(self):
+        self.make_game_5_missed()
+        schedule, log = api_season()
+        self.assertEqual(self.run_main(FakeApi(schedule, log, box=None)), 0,
+                         self.err)
+        with open(self.path) as f:
+            self.assertTrue(json.load(f)["games"][5]["played"])
 
     def test_normal_update(self):
         self.assertEqual(self.run_main(FakeApi(*api_season(completed=41))), 0)

@@ -19,7 +19,8 @@ total). Keys are omitted rather than set to null/default:
 
 A final game missing from the game log whose box score can't be fetched
 (network or decode failure) is left as upcoming rather than recorded as a
-game he missed; a later run fills it in.
+game he missed; a later run fills it in. The exception is a game the old
+file already records as missed: it's kept as missed (see known_missed).
 
 Key glossary: id = NHL game id, start = puck drop in UTC (ISO 8601), oppon = opponent
 abbreviation, home = home game, g/a = goals/assists, sog = shots on goal,
@@ -137,7 +138,20 @@ def fetch_boxscore_stats(game_id):
     return None
 
 
-def build_games(schedule, game_log, now=None, boxscore=fetch_boxscore_stats):
+def known_missed(old, old_problem):
+    """Ids of the games the old file records as completed games he missed
+    (not tentative, and with an int id). Empty unless the old file is usable
+    for comparison, in the same sense check_games uses: no old_problem and
+    at least MIN_GAMES games."""
+    if old_problem is not None or len(old) < MIN_GAMES:
+        return set()
+    return {g["id"] for g in old
+            if "edm_score" in g and g.get("played") is False
+            and not g.get("tentative") and _is_int(g.get("id"))}
+
+
+def build_games(schedule, game_log, now=None, boxscore=fetch_boxscore_stats,
+                known_missed=frozenset()):
     """One entry per Oilers regular-season game, past and future, in order.
 
     The player game log only contains games he dressed for, so we walk the
@@ -146,12 +160,17 @@ def build_games(schedule, game_log, now=None, boxscore=fetch_boxscore_stats):
     except within LOG_LAG of puck drop, when it's left as upcoming. If the
     box score can't be fetched (boxscore raises BoxscoreUnavailable), the
     game is left as upcoming whatever its age, rather than risk recording a
-    game he played as one he missed.
+    game he played as one he missed. The exception is a game whose id is in
+    known_missed (ids the old file records as missed): the old verdict
+    stands and it's written as missed, with the schedule's current scores,
+    whatever its age.
 
     Returns (games, tentative, pending): the games, the final games filled
-    from the box score, and (game, reason, error) triples for final games
-    left as upcoming: reason is "log lag" (error None) or "box score
-    unavailable" (error the BoxscoreUnavailable raised).
+    from the box score, and (game, reason, error) triples to log: reason is
+    "log lag" (error None) or "box score unavailable" (error the
+    BoxscoreUnavailable raised) for final games left as upcoming, or "box
+    score unavailable, kept as missed" for known_missed games written as
+    missed.
     """
     now = now or datetime.now(UTC)
     stats = {g["gameId"]: g for g in game_log}
@@ -166,12 +185,15 @@ def build_games(schedule, game_log, now=None, boxscore=fetch_boxscore_stats):
         s = stats.get(g["id"])
         final = g["gameState"] in ("OFF", "FINAL")
         from_boxscore = False
-        unavailable = None
+        unavailable = kept_missed = None
         if final and s is None:
             try:
                 s = boxscore(g["id"])
             except BoxscoreUnavailable as e:
-                unavailable = e
+                if g["id"] in known_missed:
+                    kept_missed = e
+                else:
+                    unavailable = e
             from_boxscore = s is not None
         game = {
             "id": g["id"],
@@ -184,6 +206,10 @@ def build_games(schedule, game_log, now=None, boxscore=fetch_boxscore_stats):
         if unavailable is not None:
             final = False
             pending.append((game, "box score unavailable", unavailable))
+        elif kept_missed is not None:
+            # Logged only: the game is final, not upcoming.
+            pending.append((game, "box score unavailable, kept as missed",
+                            kept_missed))
         elif final and s is None:
             start = datetime.fromisoformat(g["startTimeUTC"])
             if now - start < LOG_LAG:
@@ -442,9 +468,10 @@ def main(argv=None):
 
     log = fetch_json(GAME_LOG_URL.format(pid=PLAYER_ID, season=args.season))["gameLog"]
     schedule = fetch_json(SCHEDULE_URL.format(team=TEAM, season=args.season))["games"]
-    games, tentative, pending = build_games(schedule, log)
-
     old, old_problem = read_old(args.out)
+    games, tentative, pending = build_games(
+        schedule, log, known_missed=known_missed(old, old_problem))
+
     always, overridable = check_games(games, old, old_problem)
     if always or (overridable and not args.force):
         print(f"Refusing to write {args.out}; it is unchanged:", file=sys.stderr)
@@ -473,6 +500,9 @@ def main(argv=None):
         if reason == "log lag":
             print(f"{g['date']} vs {g['oppon']} is final but not in the game log yet; "
                   "left as upcoming")
+        elif reason == "box score unavailable, kept as missed":
+            print(f"{g['date']} vs {g['oppon']}: box score couldn't be fetched "
+                  f"({error}); kept as missed, as before")
         else:
             print(f"{g['date']} vs {g['oppon']} is final but its box score "
                   f"couldn't be fetched ({error}); left as upcoming")
