@@ -285,6 +285,55 @@ class KnownMissedTest(unittest.TestCase):
             set())
 
 
+class ValidSeasonTest(unittest.TestCase):
+    def test_valid_and_invalid(self):
+        self.assertTrue(scrape.valid_season("20262027"))
+        for s in ("2026-27", "20262026", "20262028", "2027", 20262027, None):
+            with self.subTest(season=s):
+                self.assertFalse(scrape.valid_season(s))
+
+
+class ReadSeasonTest(unittest.TestCase):
+    def test_files(self):
+        cases = {
+            "missing": (None, (None, "it is missing")),
+            "not json": ("{", (None, "it doesn't parse")),
+            "list": ("[]", (None, "it is not an object")),
+            "no season": ('{"games": []}', (None, "it has no season")),
+            "short season": ('{"season": "2027"}',
+                             (None, "its season '2027' is not YYYYYYYY")),
+            "not consecutive": ('{"season": "20262028"}',
+                                (None, "its season '20262028' is not")),
+            "bad games": ('{"season": "20262027", "games": "nope"}',
+                          ("20262027", None)),
+            "valid": (json.dumps({"season": "20262027", "games": season()}),
+                      ("20262027", None)),
+        }
+        with tempfile.TemporaryDirectory() as d:
+            for name, (text, (want_season, want_problem)) in cases.items():
+                with self.subTest(name):
+                    path = os.path.join(d, name + ".json")
+                    if text is not None:
+                        with open(path, "w") as f:
+                            f.write(text)
+                    got_season, problem = scrape.read_season(path)
+                    self.assertEqual(got_season, want_season)
+                    if want_problem is None:
+                        self.assertIsNone(problem)
+                    else:
+                        self.assertTrue(problem.startswith(want_problem), problem)
+
+
+class CheckSeasonTest(unittest.TestCase):
+    def test_cases(self):
+        self.assertEqual(scrape.check_season("20262027", None), ([], []))
+        self.assertEqual(scrape.check_season("20262027", "20262027"), ([], []))
+        self.assertEqual(scrape.check_season("20252026", "20262027"),
+                         (["season goes backwards: 20262027 -> 20252026"], []))
+        self.assertEqual(scrape.check_season("20272028", "20262027"),
+                         ([], ["season changed: 20262027 -> 20272028"]))
+
+
 class FetchBoxscoreStatsTest(unittest.TestCase):
     def test_transport_and_decode_failures_are_unavailable(self):
         for exc in (OSError("timed out"),
@@ -675,13 +724,16 @@ class WriteGamesTest(unittest.TestCase):
 # ---- main ----
 
 class FakeApi:
-    """Stands in for fetch_json, answering by URL. `box` is his box-score
-    line for every game, or None for box scores that can't be fetched."""
+    """Stands in for fetch_json, answering by URL and recording the URLs in
+    `urls`. `box` is his box-score line for every game, or None for box
+    scores that can't be fetched."""
 
     def __init__(self, schedule, game_log, box=None):
         self.schedule, self.game_log, self.box = schedule, game_log, box
+        self.urls = []
 
     def __call__(self, url):
+        self.urls.append(url)
         if "club-schedule-season/" in url:
             return {"games": self.schedule}
         if "game-log/" in url:
@@ -715,7 +767,9 @@ class MainTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.path = os.path.join(tmp.name, "games.json")
         schedule, log = api_season()
-        self.assertEqual(self.run_main(FakeApi(schedule, log), "--force"), 0)
+        self.assertEqual(self.run_main(FakeApi(schedule, log), "--force",
+                                       "--season", "20262027"), 0)
+        self.assertEqual(self.err.count("can't read the season"), 0)
         self.original = self.read_bytes()
 
     def read_bytes(self):
@@ -745,6 +799,9 @@ class MainTest(unittest.TestCase):
             f.write('{"games": [')
         self.original = self.read_bytes()
         self.assertRefused(FakeApi(*api_season(completed=3, total=3)), "--force")
+        self.assertIn(f"can't read the season from {self.path}: it doesn't "
+                      f"parse", self.err)
+        self.assertIn(f"using {scrape.FALLBACK_SEASON}", self.err)
 
     def test_empty_game_log(self):
         schedule, _ = api_season()
@@ -804,6 +861,63 @@ class MainTest(unittest.TestCase):
                          self.err)
         with open(self.path) as f:
             self.assertTrue(json.load(f)["games"][5]["played"])
+
+    def assertSeasonFetched(self, api, season):
+        """Both the game log and the schedule were fetched for season."""
+        self.assertEqual(len(api.urls), 2, api.urls)
+        for url in api.urls:
+            self.assertIn(season, url)
+
+    def set_old_season(self, season):
+        with open(self.path) as f:
+            data = json.load(f)
+        scrape.write_games(data["games"], self.path, season)
+        self.original = self.read_bytes()
+
+    def test_season_from_old_file(self):
+        api = FakeApi(*api_season())
+        self.assertEqual(self.run_main(api), 0, self.err)
+        self.assertSeasonFetched(api, "20262027")
+        self.set_old_season("20252026")
+        api = FakeApi(*api_season())
+        self.assertEqual(self.run_main(api), 0, self.err)
+        self.assertSeasonFetched(api, "20252026")
+        self.assertNotIn("can't read the season", self.err)
+
+    def test_season_fallback_without_old_file(self):
+        os.remove(self.path)
+        api = FakeApi(*api_season())
+        self.assertEqual(self.run_main(api, "--force"), 0)
+        self.assertSeasonFetched(api, scrape.FALLBACK_SEASON)
+        self.assertIn(f"can't read the season from {self.path}: it is missing; "
+                      f"using {scrape.FALLBACK_SEASON}", self.err)
+
+    def test_invalid_season_argument(self):
+        api = FakeApi(*api_season())
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main(api, "--season", "2027")
+        self.assertEqual(cm.exception.code, 2)
+        self.assertEqual(api.urls, [])
+        self.assertEqual(self.read_bytes(), self.original)
+
+    def test_later_season_needs_force(self):
+        api = FakeApi(*api_season())
+        self.assertRefused(api, "--season", "20272028")
+        self.assertIn("season changed: 20262027 -> 20272028", self.err)
+        self.assertSeasonFetched(api, "20272028")
+        self.assertEqual(self.run_main(FakeApi(*api_season()), "--season",
+                                       "20272028", "--force"), 0)
+        with open(self.path) as f:
+            self.assertEqual(json.load(f)["season"], "20272028")
+
+    def test_earlier_season_refused_even_with_force(self):
+        self.assertRefused(FakeApi(*api_season()), "--season", "20252026",
+                           "--force")
+        self.assertIn("season goes backwards: 20262027 -> 20252026", self.err)
+
+    def test_unpublished_season_refused_even_with_force(self):
+        self.assertRefused(FakeApi([], []), "--season", "20282029", "--force")
+        self.assertIn("too few games", self.err)
 
     def test_normal_update(self):
         self.assertEqual(self.run_main(FakeApi(*api_season(completed=41))), 0)

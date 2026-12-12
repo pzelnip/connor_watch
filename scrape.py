@@ -5,8 +5,7 @@ The nhl.com player stats page is rendered client-side from the public NHL API,
 so we read that API directly rather than scraping HTML.
 
 games.json is {"season": "20262027", "games": [...]}: the season being
-tracked (the --season argument, which the page labels as "2026–27"), and
-the games. The games hold only raw per-game facts; anything derivable is computed in
+tracked (which the page labels as "2026–27"), and the games. The games hold only raw per-game facts; anything derivable is computed in
 index.html (game number = list position, full team names, running points
 total). Keys are omitted rather than set to null/default:
 
@@ -26,13 +25,18 @@ Key glossary: id = NHL game id, start = puck drop in UTC (ISO 8601), oppon = opp
 abbreviation, home = home game, g/a = goals/assists, sog = shots on goal,
 toi = time on ice, ppp = power-play points.
 
+The season comes from --season if given, otherwise from the season in the
+existing --out file, otherwise (no usable file or season) FALLBACK_SEASON,
+with a warning. So a rollover is a one-off run with --season (and --force);
+later runs pick the new season up from the file.
+
 Before writing, the new games are checked against the file being replaced
-(see check_games), and their API-sourced fields are checked for shape (see
-validate_games). If the check refuses them, the old file is left as it was
+(see check_games), their API-sourced fields are checked for shape (see
+validate_games), and the season against the file's (see check_season). If the check refuses them, the old file is left as it was
 and the script exits with status 1. --force skips the checks that can be
 overridden, after a person has looked at the reasons.
 
-Usage: python3 scrape.py [--season 20262027] [--out docs/games.json] [--force]
+Usage: python3 scrape.py [--season YYYYYYYY] [--out docs/games.json] [--force]
 """
 import argparse
 import http.client
@@ -66,6 +70,11 @@ HARD_MIN_GAMES = 40
 # Most tentative (box-score) games allowed at once.
 MAX_TENTATIVE = 3
 
+
+# The season used when neither --season nor the existing file gives one (a
+# fresh clone, or a missing or corrupt games.json). Normally the season is
+# read from the file, so this only needs updating now and then.
+FALLBACK_SEASON = "20262027"
 
 # Seconds to wait before each retry of a failed request; one retry each.
 RETRY_DELAYS = (2, 5)
@@ -254,6 +263,50 @@ def read_old(path):
     if not isinstance(games, list) or not all(isinstance(g, dict) for g in games):
         return [], 'it is not a {"games": [...]} object'
     return games, None
+
+
+_SEASON = re.compile(r"\d{8}")
+
+
+def valid_season(s):
+    """Whether s is a season id: 8 digits, the second year one after the
+    first (e.g. "20262027")."""
+    return (isinstance(s, str) and _SEASON.fullmatch(s) is not None
+            and int(s[4:]) == int(s[:4]) + 1)
+
+
+def read_season(path):
+    """The season in the existing file, as (season, problem). problem is
+    None if the file has a valid season, otherwise a reason it doesn't (and
+    season is None). The games aren't looked at: a file with a valid season
+    but bad games still gives its season."""
+    try:
+        with open(path) as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return None, "it is missing"
+    except (OSError, ValueError) as e:
+        return None, f"it doesn't parse ({e})"
+    if not isinstance(data, dict):
+        return None, "it is not an object"
+    if "season" not in data:
+        return None, "it has no season"
+    if not valid_season(data["season"]):
+        return None, (f"its season {data['season']!r} is not YYYYYYYY with "
+                      "consecutive years")
+    return data["season"], None
+
+
+def check_season(new, old):
+    """Reasons not to replace a file of season old with games from season
+    new, as (always, overridable) like check_games. old is None if the old
+    file has no usable season. Going back a season is always refused;
+    moving on to a later one needs --force."""
+    if old is None or new == old:
+        return [], []
+    if new < old:
+        return [f"season goes backwards: {old} -> {new}"], []
+    return [], [f"season changed: {old} -> {new}"]
 
 
 def _summary(games):
@@ -460,19 +513,37 @@ def main(argv=None):
     """Fetch, check and write the games. Returns the exit status: 0 if the
     file was written, 1 if the check refused the new games."""
     ap = argparse.ArgumentParser()
-    ap.add_argument("--season", default="20262027")
+    ap.add_argument("--season",
+                    help="the season to fetch, e.g. 20262027 (default: the "
+                         "season in the --out file, or FALLBACK_SEASON = "
+                         f"{FALLBACK_SEASON} if it has none)")
     ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs", "games.json"))
     ap.add_argument("--force", action="store_true",
                     help="write even if the checks that can be overridden fail")
     args = ap.parse_args(argv)
+    if args.season is not None and not valid_season(args.season):
+        ap.error(f"--season {args.season!r} is not YYYYYYYY with consecutive "
+                 "years, e.g. 20262027")
 
-    log = fetch_json(GAME_LOG_URL.format(pid=PLAYER_ID, season=args.season))["gameLog"]
-    schedule = fetch_json(SCHEDULE_URL.format(team=TEAM, season=args.season))["games"]
     old, old_problem = read_old(args.out)
+    old_season, season_problem = read_season(args.out)
+    season = args.season
+    if season is None:
+        season = old_season
+        if season is None:
+            season = FALLBACK_SEASON
+            print(f"can't read the season from {args.out}: {season_problem}; "
+                  f"using {FALLBACK_SEASON}", file=sys.stderr)
+
+    log = fetch_json(GAME_LOG_URL.format(pid=PLAYER_ID, season=season))["gameLog"]
+    schedule = fetch_json(SCHEDULE_URL.format(team=TEAM, season=season))["games"]
     games, tentative, pending = build_games(
         schedule, log, known_missed=known_missed(old, old_problem))
 
     always, overridable = check_games(games, old, old_problem)
+    season_always, season_overridable = check_season(season, old_season)
+    always += season_always
+    overridable += season_overridable
     if always or (overridable and not args.force):
         print(f"Refusing to write {args.out}; it is unchanged:", file=sys.stderr)
         for reason in always:
@@ -485,7 +556,7 @@ def main(argv=None):
         return 1
     for reason in overridable:
         print(f"--force: skipped check: {reason}", file=sys.stderr)
-    write_games(games, args.out, args.season)
+    write_games(games, args.out, season)
 
     done = [g for g in games if "edm_score" in g]
     played = [g for g in done if g["played"]]

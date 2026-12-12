@@ -161,15 +161,23 @@ After checking the reasons by hand, write the data anyway with:
 then look over the commit it pushes with `git show`. Stat corrections that take
 a point away are an example of a real change that needs this.
 
-**Season rollover:** once the new schedule is published, change the `--season`
-default in `scrape.py`. That's the only place the season is set: `scrape.py`
-writes it into `games.json`, and the page and `prerender.py` label the season
-(the header tag, the projected row in the history table, and the link-preview
-description) from there. If the league changes the season's length from 84
-games, `tests/test_prerender.py` fails until `SEASON_GAMES` in `index.html` and
-`HALFWAY` in `prerender.py` are updated. The first run is refused because last season's
-completed games are gone; run `./update.sh --force` once. Before the schedule is
-published, even `--force` is refused, because there are too few games.
+**Season rollover:** once the new schedule is published, run
+`./update.sh --season 20272028` once and read the reasons it's refused for
+("season changed", and last season's completed games being gone). Once they're
+what you expect, run it again with `--force`. After that, runs read the season
+from `games.json`: `scrape.py` writes it there, and the page and `prerender.py`
+label the season (the header tag, the projected row in the history table, and
+the link-preview description) from it. If the rollover run doesn't write (a
+reason that's refused even with `--force`, such as too few games before the
+schedule is published), later runs keep using the old season. If the league
+changes the season's length from 84 games, `tests/test_prerender.py` fails until
+`SEASON_GAMES` in `index.html` and `HALFWAY` in `prerender.py` are updated.
+
+**Missing or corrupt `games.json`:** with no season to read, the scraper falls
+back to `FALLBACK_SEASON` in `scrape.py`, and warns that it has. The guard still
+refuses to write (the old file is unusable) until someone runs it with
+`--force`. `FALLBACK_SEASON` is only used in this case, so it only needs
+updating now and then.
 
 ### Running it from cron
 
