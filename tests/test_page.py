@@ -291,7 +291,7 @@ class PlaceholderTest(unittest.TestCase):
         self.assertIn('<div class="ng-label">Next game</div>', html_text)
         self.assertIn('<div class="ng-label">${label} · Game ${g.game_num}</div>', script)
         self.assertIn('const label = upcomingIdx === 0 ? "Next game" : "Upcoming";', script)
-        for id_ in ("ng-prev", "ng-next"):
+        for id_ in ("ng-prev", "ng-home", "ng-next"):
             with self.subTest(id_=id_):
                 self.assertIn(f'id="{id_}"', html_text)
                 self.assertIn(f'getElementById("{id_}")', script)

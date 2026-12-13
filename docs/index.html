@@ -267,6 +267,7 @@
   .next-game[hidden] { display: none; }
   .ng-body { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; }
   .ng-nav { flex: none; }
+  .stepper .ng-home { width: auto; padding: 0 10px; font-size: .85rem; }
   /* On narrow screens the arrows that step through upcoming games get a row
      of their own, so the opponent's name keeps the width. */
   @media (max-width: 559px) {
@@ -557,6 +558,7 @@
     </div>
     <div class="stepper ng-nav">
       <button type="button" id="ng-prev" aria-label="Earlier upcoming game" disabled>‹</button>
+      <button type="button" id="ng-home" class="ng-home" aria-label="Back to the next game" disabled>Next game</button>
       <button type="button" id="ng-next" aria-label="Later upcoming game" disabled>›</button>
     </div>
   </section>
@@ -885,7 +887,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // The card opens on the next game; its arrows step through the rest of the
-  // schedule.
+  // schedule, and the button between them jumps back to the next game.
   function renderNextGame(games) {
     const el = document.getElementById("next-game");
     upcoming = games.filter(x => !x.completed);
@@ -893,6 +895,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const prev = document.getElementById("ng-prev");
     const next = document.getElementById("ng-next");
     prev.addEventListener("click", () => showUpcoming(upcomingIdx - 1));
+    document.getElementById("ng-home").addEventListener("click", () => showUpcoming(0));
     next.addEventListener("click", () => showUpcoming(upcomingIdx + 1));
     showUpcoming(0);
     el.hidden = false;
@@ -902,6 +905,7 @@ document.addEventListener("DOMContentLoaded", () => {
     upcomingIdx = Math.max(0, Math.min(idx, upcoming.length - 1));
     const g = nextGame = upcoming[upcomingIdx];
     document.getElementById("ng-prev").disabled = upcomingIdx === 0;
+    document.getElementById("ng-home").disabled = upcomingIdx === 0;
     document.getElementById("ng-next").disabled = upcomingIdx === upcoming.length - 1;
 
     // The label and the date line follow puck drop in the viewer's time zone

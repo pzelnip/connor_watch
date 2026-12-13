@@ -14,6 +14,7 @@ The page shows:
 - A sticky copy of the projection that stays in view once the hero scrolls away
 - Current and best point streaks
 - The Oilers' next game, with arrows to step through the rest of the schedule
+  and a button to jump back to the next game
 - His actual point total at the halfway mark (game 42), once it's reached
 - A chart of the projection after each game, with a per-game result strip beneath it
 - Where the projection ranks among the best single seasons in NHL history
