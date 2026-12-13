@@ -77,7 +77,9 @@ MAX_TENTATIVE = 3
 FALLBACK_SEASON = "20262027"
 
 # Seconds to wait before each retry of a failed request; one retry each.
-RETRY_DELAYS = (2, 5)
+# Spread over a couple of minutes so a brief API outage is ridden out: with
+# the 30s timeout, a URL that never answers fails after about 4.5 minutes.
+RETRY_DELAYS = (5, 30, 120)
 
 
 # Errors raised while reading a response that are worth retrying: the
@@ -102,7 +104,7 @@ def _retryable(e):
 
 def fetch_json(url):
     """The JSON at url. Transient failures are retried (len(RETRY_DELAYS)
-    more attempts); the last failure is re-raised."""
+    more attempts), each noted on stderr; the last failure is re-raised."""
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     for delay in (*RETRY_DELAYS, None):
         try:
@@ -111,6 +113,8 @@ def fetch_json(url):
         except Exception as e:
             if delay is None or not _retryable(e):
                 raise
+            print(f"{url}: {type(e).__name__}: {e}; retrying in {delay}s",
+                  file=sys.stderr)
             time.sleep(delay)
 
 

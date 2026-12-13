@@ -165,9 +165,10 @@ Refused unless `--force`:
 - more than 1 new missed game
 - the old file has no game `id`s, so games can't be matched
 
-Requests to the NHL API are retried twice (after 2 s and 5 s) on network
-failures and timeouts (including a connection dropped mid-response), server
-errors and rate limiting. A final game missing from his game log whose box
+Requests to the NHL API are retried three times (after 5 s, 30 s and 2 min)
+on network failures and timeouts (including a connection dropped
+mid-response), server errors and rate limiting. Each retry is noted in the
+output, so a blip that was ridden out still shows in the log. A final game missing from his game log whose box
 score still can't be fetched or decoded is left as upcoming, and the output
 says so; a later run fills it in. If the file already recorded it as a game he
 missed, it's kept as missed. A box score that loads but isn't shaped as

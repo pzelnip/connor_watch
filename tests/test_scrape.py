@@ -378,7 +378,7 @@ class FetchJsonTest(unittest.TestCase):
         """fetch_json with urlopen giving `effects` in turn (an exception is
         raised, a ReadFails is a response whose body can't be read, anything
         else is the response body), as (result or exception, urlopen calls,
-        sleeps)."""
+        sleeps). What it writes to stderr is kept in self.stderr."""
         def response(effect):
             if isinstance(effect, BaseException):
                 raise effect
@@ -390,8 +390,10 @@ class FetchJsonTest(unittest.TestCase):
 
         urlopen = mock.Mock(side_effect=lambda *a, **kw: response(next(it)))
         it = iter(effects)
+        self.stderr = io.StringIO()
         with mock.patch.object(scrape.urllib.request, "urlopen", urlopen), \
-                mock.patch.object(scrape.time, "sleep") as sleep:
+                mock.patch.object(scrape.time, "sleep") as sleep, \
+                contextlib.redirect_stderr(self.stderr):
             try:
                 result = scrape.fetch_json("https://example.test/x")
             # What fetch_json can raise here.
@@ -407,13 +409,13 @@ class FetchJsonTest(unittest.TestCase):
 
     def test_server_error_then_success(self):
         self.assertEqual(self.fetch(self.http_error(503), {"ok": 1}),
-                         ({"ok": 1}, 2, [2]))
+                         ({"ok": 1}, 2, [5]))
 
     def test_rate_limited_and_connection_errors_retried(self):
         for exc in (self.http_error(429),
                     scrape.urllib.error.URLError("refused")):
             with self.subTest(exc=exc):
-                self.assertEqual(self.fetch(exc, {"ok": 1})[1:], (2, [2]))
+                self.assertEqual(self.fetch(exc, {"ok": 1})[1:], (2, [5]))
 
     def test_client_error_not_retried(self):
         error = self.http_error(404)
@@ -424,24 +426,30 @@ class FetchJsonTest(unittest.TestCase):
         self.assertIsInstance(result, json.JSONDecodeError)
         self.assertEqual((calls, sleeps), (1, []))
 
-    def test_persistent_timeout_raises_after_three_attempts(self):
-        errors = [TimeoutError("t1"), TimeoutError("t2"), TimeoutError("t3")]
-        self.assertEqual(self.fetch(*errors), (errors[2], 3, [2, 5]))
+    def test_persistent_timeout_raises_after_four_attempts(self):
+        errors = [TimeoutError(f"t{i}") for i in range(4)]
+        self.assertEqual(self.fetch(*errors), (errors[3], 4, [5, 30, 120]))
+
+    def test_each_retry_noted_on_stderr(self):
+        self.fetch(TimeoutError("The read operation timed out"), {"ok": 1})
+        self.assertEqual(self.stderr.getvalue(),
+                         "https://example.test/x: TimeoutError: The read "
+                         "operation timed out; retrying in 5s\n")
 
     def test_failure_reading_body_retried(self):
         for exc in (ConnectionResetError(), http.client.IncompleteRead(b"")):
             with self.subTest(exc=type(exc).__name__):
                 self.assertEqual(self.fetch(ReadFails(exc), {"ok": 1}),
-                                 ({"ok": 1}, 2, [2]))
+                                 ({"ok": 1}, 2, [5]))
 
     def test_other_http_exception_not_retried(self):
         error = http.client.InvalidURL("x")
         self.assertEqual(self.fetch(error, {"ok": 1}), (error, 1, []))
 
-    def test_persistent_reset_raises_after_three_attempts(self):
-        errors = [ConnectionResetError(f"r{i}") for i in range(3)]
+    def test_persistent_reset_raises_after_four_attempts(self):
+        errors = [ConnectionResetError(f"r{i}") for i in range(4)]
         self.assertEqual(self.fetch(*map(ReadFails, errors)),
-                         (errors[2], 3, [2, 5]))
+                         (errors[3], 4, [5, 30, 120]))
 
 
 # ---- check_games ----
