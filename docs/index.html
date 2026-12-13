@@ -288,6 +288,22 @@
   @media (max-width: 364px) { .ng-body { min-height: 10rem; } }
   @media (max-width: 334px) { .ng-body { min-height: 13rem; } }
   .next-game img, .next-game .ng-logo { display: block; flex: none; width: 54px; height: 36px; }
+  /* Until an opponent's logo loads (in the next-game card and the game log),
+     a spinner stands in for it rather than the image's alt text. It fades
+     in after a moment, so a logo that's already cached never flashes it. */
+  .logo-box { position: relative; display: block; flex: none; }
+  .logo-box.loading img { visibility: hidden; }
+  .logo-box.loading::after {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: 18px; height: 18px; margin: -11px 0 0 -11px; border-radius: 50%;
+    border: 2px solid var(--border); border-top-color: var(--orange);
+    animation: logo-spin .8s linear infinite, logo-appear .15s .15s both;
+  }
+  @keyframes logo-spin { to { transform: rotate(360deg); } }
+  @keyframes logo-appear { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .logo-box.loading::after { animation: logo-appear .15s .15s both; }
+  }
   .ng-label {
     font-family: var(--font-cond); font-weight: 700; font-size: .8rem;
     letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
@@ -426,7 +442,7 @@
   .stepper select { padding: 0 8px; min-width: 0; max-width: 240px; }
   #gl-body { overflow: hidden; } /* clip while height animates */
   .gl-top { display: flex; align-items: center; gap: 14px; }
-  .gl-top img { display: block; width: 66px; height: 44px; }
+  .gl-top img, .gl-top .logo-box { display: block; width: 66px; height: 44px; }
   .gl-opp { font-size: 1.15rem; font-weight: 700; }
   .gl-opp .badge { margin-left: 10px; }
   /* Dark text (--blue-deep) on a light background (--ice-soft): 8.9:1 contrast,
@@ -929,14 +945,16 @@ document.addEventListener("DOMContentLoaded", () => {
     // tabindex/aria-label make the tooltip reachable by keyboard and screen reader.
     const attrs = tip ? ` data-tip="${tip}" tabindex="0" aria-label="${when}. ${tip}"` : "";
     const label = upcomingIdx === 0 ? "Next game" : "Upcoming";
-    document.querySelector("#next-game .ng-body").innerHTML = `
-      ${logoPicture(g.opponent_abbrev, g.opponent_full)}
+    const body = document.querySelector("#next-game .ng-body");
+    body.innerHTML = `
+      <span class="ng-logo logo-box loading">${logoPicture(g.opponent_abbrev, g.opponent_full)}</span>
       <div>
         <div class="ng-label">${label} · Game ${g.game_num}</div>
         <div class="ng-opp">${g.home_game ? "vs" : "@"} ${g.opponent_full}</div>
         <div class="gl-meta">${fmtDay(localGameDay(g), { weekday: "short", month: "short", day: "numeric" })} · ${g.home_game ? "Home" : "Road"}${isOtherDay(g) ? " · your time" : ""}</div>
       </div>
       <div class="ng-when"${attrs}>${when}</div>`;
+    watchLogos(body);
   }
 
   // Only the relative label changes as days pass, so leave the rest of the
@@ -1179,6 +1197,21 @@ document.addEventListener("DOMContentLoaded", () => {
     return `<img src="logos/${abbrev}_dark.svg" alt="${alt}" title="${alt}">`;
   }
 
+  // Drop the spinner of each `.logo-box.loading` under `root` once its logo
+  // has loaded (or failed, so the alt text shows). A cached logo is often
+  // complete straight away, before the spinner has faded in.
+  function watchLogos(root) {
+    for (const box of root.querySelectorAll(".logo-box.loading")) {
+      const img = box.querySelector("img");
+      const loaded = () => box.classList.remove("loading");
+      if (!img || img.complete) loaded();
+      else {
+        img.addEventListener("load", loaded);
+        img.addEventListener("error", loaded);
+      }
+    }
+  }
+
   // A "YYYY-MM-DD" date, formatted in the viewer's locale. fmtDay caches the
   // Intl formatters, which are costly to build.
   function fmtDate(iso, opts) {
@@ -1222,7 +1255,10 @@ document.addEventListener("DOMContentLoaded", () => {
     function render(html, dir) {
       const token = ++swapToken;
       const old = body.firstElementChild;
-      const put = () => { body.innerHTML = `<div class="gl-content">${html}</div>`; };
+      const put = () => {
+        body.innerHTML = `<div class="gl-content">${html}</div>`;
+        watchLogos(body);
+      };
       if (!old || reduceMotion.matches) { put(); return; }
 
       // Single keyframe = animate from wherever it is now (smooth on rapid clicks).
@@ -1271,7 +1307,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       render(`
         <div class="gl-top">
-          ${logoPicture(g.opponent_abbrev, g.opponent_full)}
+          <span class="logo-box loading">${logoPicture(g.opponent_abbrev, g.opponent_full)}</span>
           <div>
             <div class="gl-opp">${g.home_game ? "vs" : "@"} ${g.opponent_full}${g.game_num === HALFWAY ? '<span class="badge">Halfway point</span>' : ""}${g.played && g.tentative ? '<span class="badge provisional">Provisional</span>' : ""}</div>
             <div class="gl-meta">Game ${g.game_num} · ${fmtDate(g.date, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} · ${g.home_game ? "Home" : "Road"}</div>
