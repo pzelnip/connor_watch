@@ -267,7 +267,12 @@
   .next-game[hidden] { display: none; }
   .ng-body { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; }
   .ng-nav { flex: none; }
-  .stepper .ng-home { width: auto; padding: 0 10px; font-size: .85rem; }
+  /* The "back to the next game" icon: an anticlockwise arrow, drawn rather
+     than a font glyph, since the subset fonts don't have one. */
+  .ng-home svg {
+    display: block; margin: auto; fill: none; stroke: currentColor;
+    stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+  }
   /* On narrow screens the arrows that step through upcoming games get a row
      of their own, so the opponent's name keeps the width. */
   @media (max-width: 559px) {
@@ -558,7 +563,7 @@
     </div>
     <div class="stepper ng-nav">
       <button type="button" id="ng-prev" aria-label="Earlier upcoming game" disabled>‹</button>
-      <button type="button" id="ng-home" class="ng-home" aria-label="Back to the next game" disabled>Next game</button>
+      <button type="button" id="ng-home" class="ng-home" aria-label="Back to the next game" title="Back to the next game" disabled><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5.6 8A8 8 0 1 1 4 13.5" /><path d="M5 3.5V8.5H10" /></svg></button>
       <button type="button" id="ng-next" aria-label="Later upcoming game" disabled>›</button>
     </div>
   </section>
