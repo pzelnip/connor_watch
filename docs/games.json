@@ -560,7 +560,16 @@
             "start": "2026-12-13T00:00:00Z",
             "oppon": "OTT",
             "home": false,
-            "played": false
+            "played": true,
+            "edm_score": 1,
+            "opp_score": 0,
+            "ot": "OT",
+            "g": 0,
+            "a": 1,
+            "sog": 2,
+            "+/-": 1,
+            "toi": "23:09",
+            "ppp": 0
         },
         {
             "id": 2026020533,
