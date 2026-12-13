@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
-const { plural, project, projectAt, projectSplit, heroNote, chaseText, seasonLabel } = require("../../docs/core.js");
+const { plural, project, projectAt, BEST_SEASON, paceSeries, projectSplit, heroNote, chaseText, seasonLabel } = require("../../docs/core.js");
 
 // Shared with tests/test_prerender.py, so core.js and prerender.py are checked
 // against the same expected numbers and text.
@@ -51,6 +51,18 @@ test("projectAt after the last completed game matches project", () => {
 test("projectAt before any game played is 0", () => {
   assert.equal(projectAt([missedGame(), upcomingGame()], 1), 0);
   assert.equal(projectAt([upcomingGame()], 0), 0);
+});
+
+test("BEST_SEASON is his 153 points over 82 games", () => {
+  assert.equal(BEST_SEASON.points.length, 82);
+  assert.equal(BEST_SEASON.points.reduce((s, p) => s + p, 0), 153);
+});
+
+test("paceSeries projects each game over the season's own length and ends on the total", () => {
+  const series = paceSeries([2, 0, 1, 1]);
+  assert.deepEqual(series.map(p => p.x), [1, 2, 3, 4]);
+  assert.deepEqual(series.map(p => p.y), [8, 4, 4, 4]);
+  assert.equal(paceSeries(BEST_SEASON.points).at(-1).y, 153);
 });
 
 test("projectSplit takes assists from rounded points so they add up", () => {

@@ -343,6 +343,9 @@
   .pace-chart .area-a { stop-color: var(--orange); stop-opacity: .26; }
   .pace-chart .area-b { stop-color: var(--orange); stop-opacity: 0; }
   .pace-chart .series { fill: none; stroke: var(--orange); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  /* His best season, for comparison: thinner and quieter than this season's line. */
+  .pace-chart .best { fill: none; stroke: var(--ice-faint); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; opacity: .75; }
+  .pace-chart .best-dot { fill: var(--ice-faint); stroke: var(--surface); stroke-width: 1.5; }
   /* Result strip under the plot: his points each game, coloured by the result.
      (Named apart from the season strip above the game log, which is .strip.) */
   .pace-chart .result-strip rect { opacity: .8; }
@@ -372,6 +375,11 @@
     background: var(--orange); vertical-align: middle; border-radius: 1px;
   }
   .pace-tip .tl { color: var(--muted); }
+  .pace-tip .tb { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pace-tip .tb::before {
+    content: ""; display: inline-block; width: 12px; height: 2px; margin-right: 6px;
+    background: var(--ice-faint); vertical-align: middle; border-radius: 1px;
+  }
 
   /* ---------- History table ---------- */
   .table-wrap {
@@ -577,6 +585,7 @@
       <div id="pace-tip" class="pace-tip" hidden></div>
     </div>
     <p class="legend">Hover or use the arrow keys to see each game; click to open it in the game log.
+      The fainter line is his 153-point 2022–23 season, projected the same way after each game, for comparison.
       The small bars under the line are one per game — taller is more of his points, green a win and red a loss.</p>
   </section>
 
@@ -653,8 +662,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Pure helpers from core.js (shared with the Node tests).
   const {
-    plural, project, projectAt, projectSplit, heroNote, chaseText, resultText, optionText, tooltipLine,
-    whenText, fmtDay, localGameDay, isOtherDay,
+    plural, project, projectAt, BEST_SEASON, paceSeries, projectSplit, heroNote, chaseText, resultText,
+    optionText, tooltipLine, whenText, fmtDay, localGameDay, isOtherDay,
     seasonLabel, enrichGames, computeStreaks, rankRows, halfwayStats,
   } = Core;
 
@@ -980,6 +989,8 @@ document.addEventListener("DOMContentLoaded", () => {
       points.push({ g, idx: i, x: g.game_num, y: projectAt(allGames, i + 1) });
     });
     if (!points.length) return;
+    // His best season's projection after each of its games, drawn behind this one.
+    const best = paceSeries(BEST_SEASON.points);
 
     const host = document.getElementById("pace-chart");
     const tip = document.getElementById("pace-tip");
@@ -999,10 +1010,13 @@ document.addEventListener("DOMContentLoaded", () => {
       ];
       const svg = svgEl("svg", {
         width: W, height: H, tabindex: 0, role: "img",
-        "aria-label": `Projected season points after each game; currently ${Math.round(points[points.length - 1].y)}.`,
+        "aria-label": `Projected season points after each game; currently ${Math.round(points[points.length - 1].y)}. ` +
+          `A fainter line shows the same projection through his ${BEST_SEASON.label} season.`,
       }, host);
 
       // Scales: x spans the whole season; y always includes both reference lines.
+      // The best-season line is left out: its game-1 projection (4 points × 82)
+      // would stretch the axis to 360. It's clipped to the plot instead.
       const ys = points.map(p => p.y).concat(REFS.map(r => r.y));
       const step = Math.max(...ys) - Math.min(...ys) > 160 ? 40 : 20;
       const yMin = Math.floor((Math.min(...ys) - 5) / step) * step;
@@ -1017,6 +1031,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const grad = svgEl("linearGradient", { id: "pace-area", x1: "0", y1: "0", x2: "0", y2: "1" }, defs);
       svgEl("stop", { offset: "0", class: "area-a" }, grad);
       svgEl("stop", { offset: "1", class: "area-b" }, grad);
+      const clip = svgEl("clipPath", { id: "pace-plot" }, defs);
+      svgEl("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: plotBottom - m.t }, clip);
       svgEl("path", {
         class: "area", fill: "url(#pace-area)",
         d: `${linePath}L${sx(points[points.length - 1].x).toFixed(1)},${plotBottom}` +
@@ -1051,6 +1067,12 @@ document.addEventListener("DOMContentLoaded", () => {
         svgEl("text", { x: hx + 5, y: m.t + 10 }, half).textContent = "Halfway";
       }
 
+      // Best-season line under this season's, so this season's stays on top.
+      svgEl("path", {
+        class: "best", "clip-path": "url(#pace-plot)",
+        d: best.map((p, i) => `${i ? "L" : "M"}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(""),
+      }, svg);
+
       // Series line + end dot with direct label.
       svgEl("path", { class: "series", d: linePath }, svg);
       const last = points[points.length - 1];
@@ -1080,6 +1102,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       // Hover layer: crosshair + dot snapped to the nearest game.
       const cross = svgEl("line", { class: "crosshair", y1: m.t, y2: plotBottom + 14, visibility: "hidden" }, svg);
+      const bestDot = svgEl("circle", { class: "best-dot", r: 3.5, visibility: "hidden" }, svg);
       const hoverDot = svgEl("circle", { class: "dot", r: 4.5, visibility: "hidden" }, svg);
       const hit = svgEl("rect", {
         x: m.l - 6, y: 0, width: W - m.l - m.r + 12, height: H, fill: "transparent", style: "cursor:pointer",
@@ -1091,6 +1114,11 @@ document.addEventListener("DOMContentLoaded", () => {
         const x = sx(p.x), y = sy(p.y);
         cross.setAttribute("x1", x); cross.setAttribute("x2", x); cross.setAttribute("visibility", "visible");
         hoverDot.setAttribute("cx", x); hoverDot.setAttribute("cy", y); hoverDot.setAttribute("visibility", "visible");
+        // Game 83 and 84 have no match: 2022–23 was an 82-game season.
+        const b = best.find(q => q.x === p.x);
+        if (b && b.y >= yMin && b.y <= yMax) {
+          bestDot.setAttribute("cx", x); bestDot.setAttribute("cy", sy(b.y)); bestDot.setAttribute("visibility", "visible");
+        } else bestDot.setAttribute("visibility", "hidden");
 
         // Tooltip text via textContent (value first, context second).
         const g = p.g;
@@ -1100,6 +1128,11 @@ document.addEventListener("DOMContentLoaded", () => {
         const tl = document.createElement("div"); tl.className = "tl";
         tl.textContent = tooltipLine(g, fmtDate(g.date, { month: "short", day: "numeric" }));
         tip.append(tv, tl);
+        if (b) {
+          const tb = document.createElement("div"); tb.className = "tb";
+          tb.textContent = `${Math.round(b.y)} projected after game ${b.x} of ${BEST_SEASON.label}`;
+          tip.append(tb);
+        }
         tip.hidden = false;
 
         // Keep the tooltip inside the card.
@@ -1111,6 +1144,7 @@ document.addEventListener("DOMContentLoaded", () => {
       function hide() {
         cross.setAttribute("visibility", "hidden");
         hoverDot.setAttribute("visibility", "hidden");
+        bestDot.setAttribute("visibility", "hidden");
         tip.hidden = true;
       }
       function nearest(evt) {

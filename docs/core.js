@@ -22,6 +22,27 @@ const Core = (() => {
     return pts + pts / played.length * (games.length - n);
   }
 
+  // His best season, 2022–23 (64 G, 89 A, 153 points in all 82 games), as his
+  // points in each game in order. From the NHL API's game log:
+  // https://api-web.nhle.com/v1/player/8478402/game-log/20222023/2
+  const BEST_SEASON = {
+    label: "2022–23",
+    points: [
+      4, 1, 1, 4, 0, 0, 1, 4, 3, 4, 2, 1, 2, 2, 2, 1, 0, 2, 1, 0,
+      1, 3, 2, 2, 4, 1, 4, 2, 1, 4, 1, 2, 2, 1, 1, 1, 5, 0, 1, 2,
+      1, 1, 2, 3, 1, 1, 2, 2, 1, 3, 1, 1, 3, 0, 2, 2, 1, 3, 4, 4,
+      2, 3, 3, 1, 2, 0, 3, 2, 2, 3, 2, 2, 1, 1, 3, 1, 2, 1, 1, 3,
+      1, 1,
+    ],
+  };
+
+  // A season's projection after each game, by the same formula as projectAt,
+  // over that season's own length: [{ x: game number, y: projection }].
+  function paceSeries(pointsPerGame) {
+    const games = pointsPerGame.map(p => ({ played: true, goals: p, assists: 0 }));
+    return games.map((_, i) => ({ x: i + 1, y: projectAt(games, i + 1) }));
+  }
+
   // Round goals, then take assists from the rounded points, so g + a === pts.
   // Rounding each separately can disagree: 1.5 + 1.5 shows as 2 + 2 next to 3.
   // a is never negative: project() keeps goals <= goals + assists, and
@@ -285,7 +306,7 @@ const Core = (() => {
   }
 
   return {
-    plural, project, projectAt, projectSplit, heroNote, chaseText,
+    plural, project, projectAt, BEST_SEASON, paceSeries, projectSplit, heroNote, chaseText,
     resultText, optionText, tooltipLine,
     localGameDay, isOtherDay, whenText, fmtDay,
     seasonLabel, TEAMS, KEYS, enrichGames, computeStreaks, bestPerPlayer, rankRows, halfwayStats,
