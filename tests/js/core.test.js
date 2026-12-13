@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
-const { plural, project, projectAt, BEST_SEASON, paceSeries, projectSplit, heroNote, chaseText, seasonLabel } = require("../../docs/core.js");
+const { plural, project, projectAt, BEST_SEASON, paceSeries, bestSeasonLine, projectSplit, heroNote, chaseText, seasonLabel } = require("../../docs/core.js");
 
 // Shared with tests/test_prerender.py, so core.js and prerender.py are checked
 // against the same expected numbers and text.
@@ -159,4 +159,9 @@ test("seasonLabel", () => {
   for (const bad of ["2026", "2026202x", "202620270", "", null, undefined, 20262027]) {
     assert.equal(seasonLabel(bad), null, String(bad));
   }
+});
+
+test("bestSeasonLine gives 2022-23's total, that game's points and projection", () => {
+  assert.equal(bestSeasonLine(1), "4 pts after game 1 of 2022–23 (+4 that game) · 328 projected");
+  assert.equal(bestSeasonLine(82), "153 pts after game 82 of 2022–23 (+1 that game) · 153 projected");
 });

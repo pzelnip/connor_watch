@@ -43,6 +43,15 @@ const Core = (() => {
     return games.map((_, i) => ({ x: i + 1, y: projectAt(games, i + 1) }));
   }
 
+  // The best-season line for a chart tooltip at a game this season hasn't
+  // reached yet: "98 pts after game 60 of 2022–23 (+4 that game) · 134 projected".
+  function bestSeasonLine(n) {
+    const pts = BEST_SEASON.points;
+    const toDate = pts.slice(0, n).reduce((s, p) => s + p, 0);
+    const proj = Math.round(paceSeries(pts)[n - 1].y);
+    return `${toDate} pts after game ${n} of ${BEST_SEASON.label} (+${pts[n - 1]} that game) · ${proj} projected`;
+  }
+
   // Round goals, then take assists from the rounded points, so g + a === pts.
   // Rounding each separately can disagree: 1.5 + 1.5 shows as 2 + 2 next to 3.
   // a is never negative: project() keeps goals <= goals + assists, and
@@ -306,7 +315,7 @@ const Core = (() => {
   }
 
   return {
-    plural, project, projectAt, BEST_SEASON, paceSeries, projectSplit, heroNote, chaseText,
+    plural, project, projectAt, BEST_SEASON, paceSeries, bestSeasonLine, projectSplit, heroNote, chaseText,
     resultText, optionText, tooltipLine,
     localGameDay, isOtherDay, whenText, fmtDay,
     seasonLabel, TEAMS, KEYS, enrichGames, computeStreaks, bestPerPlayer, rankRows, halfwayStats,
