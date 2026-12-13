@@ -265,13 +265,22 @@
 
   .next-game { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
   .next-game[hidden] { display: none; }
-  /* index.html shows a placeholder card until renderNextGame() fills it in.
+  .ng-body { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; }
+  .ng-nav { flex: none; }
+  /* On narrow screens the arrows that step through upcoming games get a row
+     of their own, so the opponent's name keeps the width. */
+  @media (max-width: 559px) {
+    .next-game { flex-wrap: wrap; row-gap: 10px; }
+    .ng-body { flex-basis: 100%; }
+    .ng-nav { margin-left: auto; }
+  }
+  /* index.html shows a placeholder card until showUpcoming() fills it in.
      On phones a long team name and the date line can wrap, so reserve the
-     tallest the card gets at each width (34px is padding plus border). */
-  @media (max-width: 439px) { .next-game { min-height: calc(34px + 5.85rem); } }
-  @media (max-width: 409px) { .next-game { min-height: calc(34px + 7.15rem); } }
-  @media (max-width: 364px) { .next-game { min-height: calc(34px + 10rem); } }
-  @media (max-width: 334px) { .next-game { min-height: calc(34px + 13rem); } }
+     tallest the card's game details get at each width. */
+  @media (max-width: 439px) { .ng-body { min-height: 5.85rem; } }
+  @media (max-width: 409px) { .ng-body { min-height: 7.15rem; } }
+  @media (max-width: 364px) { .ng-body { min-height: 10rem; } }
+  @media (max-width: 334px) { .ng-body { min-height: 13rem; } }
   .next-game img, .next-game .ng-logo { display: block; flex: none; width: 54px; height: 36px; }
   .ng-label {
     font-family: var(--font-cond); font-weight: 700; font-size: .8rem;
@@ -538,11 +547,17 @@
 
   <!-- Never prerendered: "Today"/"Tomorrow" depend on the viewer's time zone. -->
   <section class="card next-game" id="next-game">
-    <span class="ng-logo"></span>
-    <div>
-      <div class="ng-label">Next game</div>
-      <div class="ng-opp">–</div>
-      <div class="gl-meta">–</div>
+    <div class="ng-body">
+      <span class="ng-logo"></span>
+      <div>
+        <div class="ng-label">Next game</div>
+        <div class="ng-opp">–</div>
+        <div class="gl-meta">–</div>
+      </div>
+    </div>
+    <div class="stepper ng-nav">
+      <button type="button" id="ng-prev" aria-label="Earlier upcoming game" disabled>‹</button>
+      <button type="button" id="ng-next" aria-label="Later upcoming game" disabled>›</button>
     </div>
   </section>
 
@@ -855,6 +870,8 @@ document.addEventListener("DOMContentLoaded", () => {
   // ---- Next game ----
 
   let nextGame = null; // the game shown in the card, kept for label refreshes
+  let upcoming = [];   // every game not yet played, soonest first
+  let upcomingIdx = 0; // which of them the card shows
 
   // Puck drop in the viewer's local time, for the hover/focus tooltip.
   function startTip(startUtc) {
@@ -867,11 +884,25 @@ document.addEventListener("DOMContentLoaded", () => {
     return `Starts ${time}${zone ? ` ${zone}` : ""}`;
   }
 
+  // The card opens on the next game; its arrows step through the rest of the
+  // schedule.
   function renderNextGame(games) {
     const el = document.getElementById("next-game");
-    const g = games.find(x => !x.completed);
-    nextGame = g ?? null;
-    if (!g) { el.hidden = true; return; }
+    upcoming = games.filter(x => !x.completed);
+    if (!upcoming.length) { nextGame = null; el.hidden = true; return; }
+    const prev = document.getElementById("ng-prev");
+    const next = document.getElementById("ng-next");
+    prev.addEventListener("click", () => showUpcoming(upcomingIdx - 1));
+    next.addEventListener("click", () => showUpcoming(upcomingIdx + 1));
+    showUpcoming(0);
+    el.hidden = false;
+  }
+
+  function showUpcoming(idx) {
+    upcomingIdx = Math.max(0, Math.min(idx, upcoming.length - 1));
+    const g = nextGame = upcoming[upcomingIdx];
+    document.getElementById("ng-prev").disabled = upcomingIdx === 0;
+    document.getElementById("ng-next").disabled = upcomingIdx === upcoming.length - 1;
 
     // The label and the date line follow puck drop in the viewer's time zone
     // (see localGameDay in core.js), not the date where the game is played.
@@ -879,15 +910,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const tip = startTip(g.start);
     // tabindex/aria-label make the tooltip reachable by keyboard and screen reader.
     const attrs = tip ? ` data-tip="${tip}" tabindex="0" aria-label="${when}. ${tip}"` : "";
-    el.innerHTML = `
+    const label = upcomingIdx === 0 ? "Next game" : "Upcoming";
+    document.querySelector("#next-game .ng-body").innerHTML = `
       ${logoPicture(g.opponent_abbrev, g.opponent_full)}
       <div>
-        <div class="ng-label">Next game · Game ${g.game_num}</div>
+        <div class="ng-label">${label} · Game ${g.game_num}</div>
         <div class="ng-opp">${g.home_game ? "vs" : "@"} ${g.opponent_full}</div>
         <div class="gl-meta">${fmtDay(localGameDay(g), { weekday: "short", month: "short", day: "numeric" })} · ${g.home_game ? "Home" : "Road"}${isOtherDay(g) ? " · your time" : ""}</div>
       </div>
       <div class="ng-when"${attrs}>${when}</div>`;
-    el.hidden = false;
   }
 
   // Only the relative label changes as days pass, so leave the rest of the

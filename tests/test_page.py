@@ -287,9 +287,14 @@ class PlaceholderTest(unittest.TestCase):
         # Shown from the start (not `hidden`), never prerendered.
         self.assertIn('<section class="card next-game" id="next-game">', self.page)
         html_text = section(self.page, "next-game")
-        script = function_source(self.page, "renderNextGame")
+        script = function_source(self.page, "showUpcoming")
         self.assertIn('<div class="ng-label">Next game</div>', html_text)
-        self.assertIn('<div class="ng-label">Next game · Game ${g.game_num}</div>', script)
+        self.assertIn('<div class="ng-label">${label} · Game ${g.game_num}</div>', script)
+        self.assertIn('const label = upcomingIdx === 0 ? "Next game" : "Upcoming";', script)
+        for id_ in ("ng-prev", "ng-next"):
+            with self.subTest(id_=id_):
+                self.assertIn(f'id="{id_}"', html_text)
+                self.assertIn(f'getElementById("{id_}")', script)
         for cls in ("ng-opp", "gl-meta"):
             with self.subTest(cls=cls):
                 self.assertIn(f'<div class="{cls}">–</div>', html_text)
