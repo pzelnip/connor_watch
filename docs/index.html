@@ -1035,11 +1035,11 @@ document.addEventListener("DOMContentLoaded", () => {
       // Scales: x spans the whole season; y always includes both reference lines.
       // The best-season line is left out: its game-1 projection (4 points × 82)
       // would stretch the axis to 360. It's clipped to the plot instead.
-      // The floor goes no higher than 125 so its early-season dip (to 129)
+      // The floor goes no higher than 120 so its early-season dip (to 129)
       // stays in view.
       const ys = points.map(p => p.y).concat(REFS.map(r => r.y));
       const step = Math.max(...ys) - Math.min(...ys) > 160 ? 40 : 20;
-      const yMin = Math.min(125, Math.floor((Math.min(...ys) - 5) / step) * step);
+      const yMin = Math.min(120, Math.floor((Math.min(...ys) - 5) / step) * step);
       const yMax = Math.ceil((Math.max(...ys) + 5) / step) * step;
       const sx = n => m.l + (n - 1) / (allGames.length - 1) * (W - m.l - m.r);
       const sy = v => m.t + (yMax - v) / (yMax - yMin) * (plotBottom - m.t);
@@ -1062,8 +1062,7 @@ document.addEventListener("DOMContentLoaded", () => {
       // Gridlines + y labels.
       const grid = svgEl("g", { class: "grid" }, svg);
       const axis = svgEl("g", { class: "axis" }, svg);
-      // Gridlines sit on multiples of the step, so a 125 floor gets none of its own.
-      for (let v = Math.ceil(yMin / step) * step; v <= yMax; v += step) {
+      for (let v = yMin; v <= yMax; v += step) {
         svgEl("line", { x1: m.l, x2: W - m.r, y1: sy(v), y2: sy(v) }, grid);
         svgEl("text", { x: m.l - 8, y: sy(v) + 4, "text-anchor": "end" }, axis).textContent = v;
       }
