@@ -577,7 +577,15 @@
             "start": "2026-12-15T00:30:00Z",
             "oppon": "MTL",
             "home": false,
-            "played": false
+            "played": true,
+            "edm_score": 1,
+            "opp_score": 4,
+            "g": 1,
+            "a": 0,
+            "sog": 3,
+            "+/-": 1,
+            "toi": "24:56",
+            "tentative": true
         },
         {
             "id": 2026020557,
