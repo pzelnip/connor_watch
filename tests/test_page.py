@@ -5,7 +5,9 @@ import re
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-INDEX_HTML = os.path.join(ROOT, "docs", "index.html")
+DOCS = os.path.join(ROOT, "docs")
+INDEX_HTML = os.path.join(DOCS, "index.html")
+CORE_JS = os.path.join(DOCS, "core.js")
 DEPLOY_YML = os.path.join(ROOT, ".github", "workflows", "deploy.yml")
 TESTS_YML = os.path.join(ROOT, ".github", "workflows", "tests.yml")
 BUILD_SH = os.path.join(ROOT, "scripts", "build.sh")
@@ -366,6 +368,40 @@ class AnnounceTest(unittest.TestCase):
         for name in ("renderNextGame", "setupGameLog"):
             with self.subTest(name=name):
                 self.assertIn("announce(", function_source(self.page, name))
+
+
+class LogoTest(unittest.TestCase):
+    """The page builds logo paths from data, so a typo or a new franchise
+    would otherwise ship as a broken image. games.json's opponents aren't
+    checked here: a new one would block every hourly data deploy, and the
+    page already falls back to the alt text."""
+
+    def setUp(self):
+        self.page = read(INDEX_HTML)
+
+    def missing(self, paths):
+        return [p for p in paths if not os.path.isfile(os.path.join(DOCS, p))]
+
+    def test_every_team_has_a_logo(self):
+        block = re.search(r"\bconst TEAMS = \{(.*?)\};", read(CORE_JS), re.DOTALL)
+        self.assertIsNotNone(block, "no `const TEAMS = { ... };` in core.js")
+        teams = re.findall(r"\b([A-Z]{3}): \"", block.group(1))
+        self.assertGreaterEqual(len(teams), 32)
+        self.assertEqual(self.missing(f"logos/{t}_dark.svg" for t in teams), [])
+
+    def test_every_history_row_has_a_logo(self):
+        block = re.search(r"\bconst HISTORY = \[(.*?)\];", self.page, re.DOTALL)
+        self.assertIsNotNone(block, "no `const HISTORY = [ ... ];` in index.html")
+        logos = re.findall(r'\blogo: "([^"]+)"', block.group(1))
+        self.assertEqual(len(logos), 16)  # the "Top 16" its comment names
+        self.assertEqual(self.missing(f"logos/{logo}_dark.svg" for logo in logos), [])
+
+    def test_icons_exist(self):
+        links = re.findall(r'<link\b[^>]*\brel="(?:icon|apple-touch-icon)"[^>]*>', self.page)
+        hrefs = [re.search(r'\bhref="([^"]+)"', tag).group(1) for tag in links]
+        self.assertEqual(len(hrefs), 3, links)
+        local = [h for h in hrefs if not re.match(r"[a-z]+:", h)]
+        self.assertEqual(self.missing(local), [])
 
 
 class UnicodeRangeParseTest(unittest.TestCase):
