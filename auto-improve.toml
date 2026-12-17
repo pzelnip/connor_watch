@@ -1,0 +1,37 @@
+# auto-improve settings for this project. Command-line flags override these.
+# Not settable here: --cleanup, --dry-run, --generate-config, --watch, --yolo.
+
+# harness and model for the plan phase (claude/opencode); model passed verbatim
+plan = "claude:claude-opus-5-5"
+
+# harness and model for the critique phase (claude/opencode); model passed verbatim
+critique = "opencode:opencode/big-pickle"
+
+# harness and model for the implement phase (claude/opencode); model passed verbatim
+implement = "claude:claude-opus-5-5"
+
+# max critique/revise cycles (default 2)
+rounds = 2
+
+# most improvements the plan may include; the planner ranks what it finds and defers the rest
+# (default 5)
+max-improvements = 5
+
+# fail the run if --setup or any agent step takes longer (default: no limit)
+# step-timeout = 30
+
+# branch to cut the worktree from (default main)
+base = "main"
+
+# where run worktrees go, as DIR/<repo>-<run id>; a relative DIR is relative to the repo root
+# (default ~/.auto-improve/worktrees)
+worktree-dir = "~/.auto-improve/worktrees"
+
+# steer the plan: guidance added to the plan and first critique prompts (it doesn't replace them).
+# Give the text inline, or @FILE to read it from a file. May use the ${NAME} placeholders listed
+# below; relative paths such as tests/ are relative to the project root. May not contain
+# <guidance> or </guidance>.
+# focus = "Improve readability; ignore ${PROJECT_ROOT}/tests"
+
+# shell command run in the worktree first; $SOURCE_REPO is the original checkout
+# setup = "cp \"$SOURCE_REPO/.env\" .env && make setup"
