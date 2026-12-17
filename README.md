@@ -17,8 +17,15 @@ The page shows:
   and a button to jump back to the next game
 - His actual point total at the halfway mark (game 42), once it's reached
 - A chart of the projection after each game, with a per-game result strip beneath it
+  and a fainter line for the same projection through his 153-point 2022–23
+  season. Its tooltips run ahead of the current game to the end of the
+  schedule, showing the upcoming games and where 2022–23 stood at each one.
 - Where the projection ranks among the best single seasons in NHL history
 - A game-by-game log, with a strip of every game coloured by points
+
+A tab left open keeps up with the hourly data updates: while it's visible, it
+checks `games.json` at most every 10 minutes (and when you come back to it),
+and reloads if the data changed. A hidden tab never reloads.
 
 ## Running it locally
 
@@ -48,7 +55,10 @@ Then run the tests from anywhere:
 ```
 
 The Python tests (`tests/test_*.py`) cover `scrape.py`, `prerender.py` and the
-page's structure, and use only the standard library. The JavaScript tests
+page's structure, and use only the standard library. They also check that
+every logo the page can ask for exists in `docs/logos/` (one per team in
+`TEAMS` in `core.js`, and one per row of the history table), as do the icons
+it links to. The JavaScript tests
 (`tests/js/*.test.js`) cover the pure functions in `docs/core.js` with Node's
 built-in test runner, so there's nothing to `npm install`. If Node isn't set
 up, `run_tests.sh` runs the Python tests and says it skipped the rest.
@@ -279,28 +289,40 @@ Only one run works at a time. A run takes a lock, the `.update.lock/` folder
 
 ## Files
 
-| File                           | What it is                                         |
-| ------------------------------ | -------------------------------------------------- |
-| `docs/index.html`              | The site: markup, styles and the page's JavaScript |
-| `docs/core.js`                 | Pure functions shared by the page and the tests    |
-| `docs/games.json`              | Per-game data written by `scrape.py`               |
-| `docs/logos/`                  | Team logos (light and dark variants)               |
-| `docs/fonts/`                  | Self-hosted fonts, their licenses and `SOURCES.md` |
-| `scrape.py`                    | Fetches the data from the NHL API                  |
-| `update.sh`                    | Scrapes, then commits and pushes any changes       |
-| `prerender.py`                 | Bakes the projection into the page at deploy       |
-| `dev_server.sh`                | Serves the site locally                            |
-| `scripts/fetch_fonts.sh`       | Re-downloads the fonts; `--refresh` gets new ones  |
-| `run_tests.sh`                 | Runs the Python and JavaScript tests               |
-| `Makefile`                     | Shortcuts for testing, the dev server and cleaning |
-| `tests/`                       | Python tests, and JavaScript tests in `tests/js/`  |
-| `tests/test_versions.py`       | Checks the two Python version pins match           |
-| `.tool-versions`               | Node and Python versions, for asdf, mise and CI    |
-| `pyproject.toml`               | uv settings and Python pin, for the cron update    |
-| `uv.lock`                      | uv's lock file (only records the Python pin)       |
-| `.gitignore`                   | Ignores the alert marker, `__pycache__/`, `.venv/` |
-| `.github/workflows/tests.yml`  | Runs the tests on branch pushes (and for deploys)  |
-| `.github/workflows/deploy.yml` | Tests, then deploys `docs/` to GitHub Pages        |
+| File                           | What it is                                                     |
+| ------------------------------ | -------------------------------------------------------------- |
+| `docs/index.html`              | The site: markup, styles and the page's JavaScript             |
+| `docs/core.js`                 | Pure functions shared by the page and the tests                |
+| `docs/games.json`              | Per-game data written by `scrape.py`                           |
+| `docs/logos/`                  | Team logos (light and dark variants)                           |
+| `docs/fonts/`                  | Self-hosted fonts, their licenses and `SOURCES.md`             |
+| `scrape.py`                    | Fetches the data from the NHL API                              |
+| `update.sh`                    | Scrapes, then commits and pushes any changes                   |
+| `prerender.py`                 | Bakes the projection into the page at deploy                   |
+| `dev_server.sh`                | Serves the site locally                                        |
+| `scripts/build.sh`             | The deploy transforms: stamps the SHA, then prerenders         |
+| `scripts/preview.sh`           | Serves a deploy-like build of `docs/` (`make preview`)         |
+| `scripts/lighthouse.sh`        | Runs a pinned Lighthouse against a URL and saves the reports   |
+| `scripts/fetch_fonts.sh`       | Re-downloads the fonts; `--refresh` gets new ones              |
+| `run_tests.sh`                 | Runs the Python and JavaScript tests                           |
+| `Makefile`                     | Targets: `test`, `lint`, `run`, `preview`, `build`, `clean`    |
+| `tests/`                       | Python tests, and JavaScript tests in `tests/js/`              |
+| `tests/fixtures/`              | Test cases shared by the Python and JavaScript tests           |
+| `tests/test_versions.py`       | Checks the two Python version pins match                       |
+| `.tool-versions`               | Node and Python versions, for asdf, mise and CI                |
+| `pyproject.toml`               | uv settings and Python pin, for the cron update                |
+| `uv.lock`                      | uv's lock file (only records the Python pin)                   |
+| `.gitignore`                   | Ignores local-only files (listed below the table)              |
+| `.vscode/`                     | VS Code tasks, and a `settings.json.template` to copy          |
+| `.github/workflows/tests.yml`  | Runs the tests on branch pushes (and for deploys)              |
+| `.github/workflows/deploy.yml` | Tests, then deploys `docs/` to GitHub Pages                    |
+| `CLAUDE.md`                    | Instructions for Claude Code in this repo                      |
+| `auto-improve.toml`            | Settings for automated improvement runs                        |
+| `.auto-improve/`               | Plans, critiques and notes from automated improvement runs     |
+
+`.gitignore` ignores `update.sh`'s alert marker (`.update-failing`) and lock
+(`.update.lock/`), `__pycache__/`, `.venv/`, `lighthouse-reports/` and your own
+`.vscode/settings.json`.
 
 ### `games.json` keys
 
