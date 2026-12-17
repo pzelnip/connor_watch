@@ -661,6 +661,9 @@
       <span class="version-sha" id="version-sha">__GIT_SHA__</span>
     </p>
   </footer>
+
+  <!-- Screen readers hear what the chart and the arrow buttons show; see announce(). -->
+  <div id="sr-status" class="visually-hidden" role="status" aria-live="polite"></div>
 </main>
 
 <!-- scripts/build.sh stamps the version below with the commit's short SHA, so each
@@ -747,6 +750,17 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  // Read text out to screen readers through the page's one live region.
+  // Clearing it first, then setting it a frame later, means the same text
+  // twice in a row is still announced. Only user actions call this, never
+  // the first render or hovering.
+  const srStatus = document.getElementById("sr-status");
+  function announce(text) {
+    srStatus.textContent = "";
+    requestAnimationFrame(() => { srStatus.textContent = text; });
+  }
+
   let swapToken = 0;
 
   // Animated tbody swap: fade out leaving rows, then FLIP-slide rows present
@@ -924,13 +938,14 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!upcoming.length) { nextGame = null; el.hidden = true; return; }
     const prev = document.getElementById("ng-prev");
     const next = document.getElementById("ng-next");
-    prev.addEventListener("click", () => showUpcoming(upcomingIdx - 1));
-    document.getElementById("ng-home").addEventListener("click", () => showUpcoming(0));
-    next.addEventListener("click", () => showUpcoming(upcomingIdx + 1));
+    prev.addEventListener("click", () => announce(showUpcoming(upcomingIdx - 1)));
+    document.getElementById("ng-home").addEventListener("click", () => announce(showUpcoming(0)));
+    next.addEventListener("click", () => announce(showUpcoming(upcomingIdx + 1)));
     showUpcoming(0);
     el.hidden = false;
   }
 
+  // Returns the card's text for a screen-reader announcement.
   function showUpcoming(idx) {
     upcomingIdx = Math.max(0, Math.min(idx, upcoming.length - 1));
     const g = nextGame = upcoming[upcomingIdx];
@@ -945,16 +960,19 @@ document.addEventListener("DOMContentLoaded", () => {
     // tabindex/aria-label make the tooltip reachable by keyboard and screen reader.
     const attrs = tip ? ` data-tip="${tip}" tabindex="0" aria-label="${when}. ${tip}"` : "";
     const label = upcomingIdx === 0 ? "Next game" : "Upcoming";
+    const opp = `${g.home_game ? "vs" : "@"} ${g.opponent_full}`;
+    const day = fmtDay(localGameDay(g), { weekday: "short", month: "short", day: "numeric" });
     const body = document.querySelector("#next-game .ng-body");
     body.innerHTML = `
       <span class="ng-logo logo-box loading">${logoPicture(g.opponent_abbrev, g.opponent_full)}</span>
       <div>
         <div class="ng-label">${label} · Game ${g.game_num}</div>
-        <div class="ng-opp">${g.home_game ? "vs" : "@"} ${g.opponent_full}</div>
-        <div class="gl-meta">${fmtDay(localGameDay(g), { weekday: "short", month: "short", day: "numeric" })} · ${g.home_game ? "Home" : "Road"}${isOtherDay(g) ? " · your time" : ""}</div>
+        <div class="ng-opp">${opp}</div>
+        <div class="gl-meta">${day} · ${g.home_game ? "Home" : "Road"}${isOtherDay(g) ? " · your time" : ""}</div>
       </div>
       <div class="ng-when"${attrs}>${when}</div>`;
     watchLogos(body);
+    return `${label} · Game ${g.game_num}, ${opp}, ${day}, ${when}`;
   }
 
   // Only the relative label changes as days pass, so leave the rest of the
@@ -1133,6 +1151,8 @@ document.addEventListener("DOMContentLoaded", () => {
         x: m.l - 6, y: 0, width: W - m.l - m.r + 12, height: H, fill: "transparent", style: "cursor:pointer",
       }, svg);
 
+      // Returns the tooltip's text for a screen-reader announcement. Only the
+      // keyboard handlers announce it, so hovering stays quiet.
       function showAt(i) {
         active = i;
         const { x: n, p } = stops[i];
@@ -1153,13 +1173,16 @@ document.addEventListener("DOMContentLoaded", () => {
         // Tooltip text via textContent (value first, context second).
         const g = p ? p.g : allGames[n - 1];
         tip.textContent = "";
+        const lines = [];
         const tv = document.createElement("div"); tv.className = "tv";
         tv.textContent = p ? `${Math.round(p.y)} projected` : "TBD";
         tip.append(tv);
+        lines.push(tv.textContent);
         if (g) {
           const tl = document.createElement("div"); tl.className = "tl";
           tl.textContent = tooltipLine(g, fmtDate(g.date, { month: "short", day: "numeric" }));
           tip.append(tl);
+          lines.push(tl.textContent);
         }
         if (b) {
           const tb = document.createElement("div"); tb.className = "tb";
@@ -1167,6 +1190,7 @@ document.addEventListener("DOMContentLoaded", () => {
             ? `${Math.round(b.y)} projected after game ${b.x} of ${BEST_SEASON.label}`
             : bestSeasonLine(b.x);
           tip.append(tb);
+          lines.push(tb.textContent);
         }
         tip.hidden = false;
 
@@ -1175,6 +1199,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const left = Math.min(Math.max(host.offsetLeft + x - tw / 2, 4), cw - tw - 4);
         tip.style.left = `${left}px`;
         tip.style.top = `${Math.max(host.offsetTop + y - tip.offsetHeight - 14, 0)}px`;
+        return lines.join(". ");
       }
       function hide() {
         cross.setAttribute("visibility", "hidden");
@@ -1194,11 +1219,11 @@ document.addEventListener("DOMContentLoaded", () => {
       hit.addEventListener("pointermove", e => showAt(nearest(e)));
       hit.addEventListener("pointerleave", () => { if (document.activeElement !== svg) hide(); });
       hit.addEventListener("click", e => select(nearest(e)));
-      svg.addEventListener("focus", () => showAt(active));
+      svg.addEventListener("focus", () => announce(showAt(active)));
       svg.addEventListener("blur", hide);
       svg.addEventListener("keydown", e => {
-        if (e.key === "ArrowLeft") { showAt(Math.max(active - 1, 0)); e.preventDefault(); }
-        else if (e.key === "ArrowRight") { showAt(Math.min(active + 1, stops.length - 1)); e.preventDefault(); }
+        if (e.key === "ArrowLeft") { announce(showAt(Math.max(active - 1, 0))); e.preventDefault(); }
+        else if (e.key === "ArrowRight") { announce(showAt(Math.min(active + 1, stops.length - 1))); e.preventDefault(); }
         else if (e.key === "Enter") select(active);
       });
     }
@@ -1354,8 +1379,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     select.addEventListener("change", () => show(Number(select.value)));
-    prev.addEventListener("click", () => show(Number(select.value) - 1));
-    next.addEventListener("click", () => show(Number(select.value) + 1));
+    // Focus stays on the arrow, so say which game it moved to. A change from
+    // the select isn't announced: the screen reader reads the select itself.
+    const announceGame = () => announce(select.selectedOptions[0].textContent);
+    prev.addEventListener("click", () => { show(Number(select.value) - 1); announceGame(); });
+    next.addEventListener("click", () => { show(Number(select.value) + 1); announceGame(); });
     show(completed.length - 1);
     return show;
   }

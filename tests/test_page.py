@@ -207,9 +207,11 @@ def section(page, id_):
     return m.group(1)
 
 
-def function_source(page, name):
-    """The source of a top-level function in the inline script."""
-    m = re.search(rf"\n  (?:async )?function {name}\(.*?\n  \}}\n", page, re.DOTALL)
+def function_source(page, name, indent=2):
+    """The source of a function in the inline script: a top-level one by
+    default, or a nested one indented by `indent` spaces."""
+    pad = " " * indent
+    m = re.search(rf"\n{pad}(?:async )?function {name}\(.*?\n{pad}\}}\n", page, re.DOTALL)
     if not m:
         raise AssertionError(f"no function {name}() in the page")
     return m.group(0)
@@ -335,6 +337,35 @@ class DataWatcherTest(unittest.TestCase):
         for text in ['"visibilitychange"', "setInterval", "document.hidden"]:
             with self.subTest(text=text):
                 self.assertIn(text, watcher)
+
+
+class AnnounceTest(unittest.TestCase):
+    """The chart and the arrow buttons change content a screen reader doesn't
+    hear, so user actions on them go through announce()'s live region."""
+
+    def setUp(self):
+        self.page = read(INDEX_HTML)
+
+    def test_one_polite_hidden_live_region(self):
+        regions = re.findall(r'<[^>]*\brole="status"[^>]*>', self.page)
+        self.assertEqual(len(regions), 1, regions)
+        self.assertIn('aria-live="polite"', regions[0])
+        self.assertRegex(regions[0], r'\bclass="visually-hidden"')
+
+    def test_announce_defined_once_at_top_level(self):
+        self.assertEqual(self.page.count("function announce("), 1)
+        function_source(self.page, "announce")  # top level, so not in draw()
+        self.assertNotIn("function announce(", function_source(self.page, "renderPaceChart"))
+
+    def test_chart_announces_only_from_the_keyboard(self):
+        # showAt runs on hover too, so it never announces by itself.
+        self.assertNotIn("announce(", function_source(self.page, "showAt", indent=6))
+        self.assertIn("announce(showAt(", function_source(self.page, "renderPaceChart"))
+
+    def test_arrow_buttons_announce(self):
+        for name in ("renderNextGame", "setupGameLog"):
+            with self.subTest(name=name):
+                self.assertIn("announce(", function_source(self.page, name))
 
 
 class UnicodeRangeParseTest(unittest.TestCase):
