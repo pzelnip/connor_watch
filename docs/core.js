@@ -43,6 +43,16 @@ const Core = (() => {
     return games.map((_, i) => ({ x: i + 1, y: projectAt(games, i + 1) }));
   }
 
+  // The chart's hover stops, in order: one per projection point (pointXs is
+  // their game numbers, ascending; i is the point's index), then one per later
+  // game up to totalGames, where there's no point yet (i is null).
+  function chartStops(pointXs, totalGames) {
+    const stops = pointXs.map((x, i) => ({ x, i }));
+    const after = pointXs.length ? pointXs[pointXs.length - 1] : 0;
+    for (let x = after + 1; x <= totalGames; x++) stops.push({ x, i: null });
+    return stops;
+  }
+
   // The best-season line for a chart tooltip at a game this season hasn't
   // reached yet: "98 pts after game 60 of 2022–23 (+4 that game) · 134 projected".
   function bestSeasonLine(n) {
@@ -322,7 +332,7 @@ const Core = (() => {
   }
 
   return {
-    plural, project, projectAt, BEST_SEASON, paceSeries, bestSeasonLine, projectSplit, heroNote, chaseText,
+    plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText,
     resultText, optionText, tooltipLine,
     localGameDay, isOtherDay, whenText, fmtDay, dueForCheck,
     seasonLabel, TEAMS, KEYS, enrichGames, computeStreaks, bestPerPlayer, rankRows, halfwayStats,

@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
-const { plural, project, projectAt, BEST_SEASON, paceSeries, bestSeasonLine, projectSplit, heroNote, chaseText, seasonLabel, dueForCheck } = require("../../docs/core.js");
+const { plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText, seasonLabel, dueForCheck } = require("../../docs/core.js");
 
 // Shared with tests/test_prerender.py, so core.js and prerender.py are checked
 // against the same expected numbers and text.
@@ -164,6 +164,37 @@ test("seasonLabel", () => {
 test("bestSeasonLine gives 2022-23's total, that game's points and projection", () => {
   assert.equal(bestSeasonLine(1), "4 pts after game 1 of 2022–23 (+4 that game) · 328 projected");
   assert.equal(bestSeasonLine(82), "153 pts after game 82 of 2022–23 (+1 that game) · 153 projected");
+});
+
+test("chartStops: a stop per point, then one per game left", () => {
+  assert.deepEqual(chartStops([1, 2, 3], 6), [
+    { x: 1, i: 0 }, { x: 2, i: 1 }, { x: 3, i: 2 },
+    { x: 4, i: null }, { x: 5, i: null }, { x: 6, i: null },
+  ]);
+});
+
+test("chartStops: no points gives only null stops", () => {
+  assert.deepEqual(chartStops([], 3), [{ x: 1, i: null }, { x: 2, i: null }, { x: 3, i: null }]);
+});
+
+test("chartStops: a complete season has no null stops", () => {
+  const xs = Array.from({ length: 84 }, (_, k) => k + 1);
+  const stops = chartStops(xs, 84);
+  assert.equal(stops.length, 84);
+  assert.ok(stops.every((s, k) => s.x === k + 1 && s.i === k));
+});
+
+test("chartStops: reaches games past 2022-23's 82", () => {
+  const stops = chartStops([1, 2], 84);
+  assert.equal(stops.length, 84);
+  assert.deepEqual(stops.at(-1), { x: 84, i: null });
+});
+
+test("chartStops: starts at the first point when early games have none", () => {
+  // He missed games 1 and 2, so the first point is game 3.
+  const stops = chartStops([3, 4], 6);
+  assert.deepEqual(stops.map(s => s.x), [3, 4, 5, 6]);
+  assert.deepEqual(stops.map(s => s.i), [0, 1, null, null]);
 });
 
 test("dueForCheck: always before the first check", () => {

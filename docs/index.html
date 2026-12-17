@@ -681,7 +681,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Pure helpers from core.js (shared with the Node tests).
   const {
-    plural, project, projectAt, BEST_SEASON, paceSeries, bestSeasonLine, projectSplit, heroNote, chaseText, resultText,
+    plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText, resultText,
     optionText, tooltipLine, whenText, fmtDay, localGameDay, isOtherDay, dueForCheck,
     seasonLabel, enrichGames, computeStreaks, rankRows, halfwayStats,
   } = Core;
@@ -1028,10 +1028,11 @@ document.addEventListener("DOMContentLoaded", () => {
     // His best season's projection after each of its games, drawn behind this one.
     const best = paceSeries(BEST_SEASON.points);
 
-    // Hover stops: this season's games so far, then the rest of the best
-    // season's games, where only the 2022–23 line has a value. p is null there.
-    const stops = points.map(p => ({ x: p.x, p }))
-      .concat(best.filter(b => b.x > points[points.length - 1].x).map(b => ({ x: b.x, p: null })));
+    // Hover stops: this season's games so far, then the rest of this season's
+    // schedule, where p is null. The 2022–23 line has values there only up to
+    // game 82 (see chartStops in core.js).
+    const stops = chartStops(points.map(p => p.x), allGames.length)
+      .map(s => ({ x: s.x, p: s.i === null ? null : points[s.i] }));
 
     const host = document.getElementById("pace-chart");
     const tip = document.getElementById("pace-tip");
