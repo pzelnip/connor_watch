@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
-const { plural, project, projectAt, BEST_SEASON, paceSeries, bestSeasonLine, projectSplit, heroNote, chaseText, seasonLabel } = require("../../docs/core.js");
+const { plural, project, projectAt, BEST_SEASON, paceSeries, bestSeasonLine, projectSplit, heroNote, chaseText, seasonLabel, dueForCheck } = require("../../docs/core.js");
 
 // Shared with tests/test_prerender.py, so core.js and prerender.py are checked
 // against the same expected numbers and text.
@@ -164,4 +164,17 @@ test("seasonLabel", () => {
 test("bestSeasonLine gives 2022-23's total, that game's points and projection", () => {
   assert.equal(bestSeasonLine(1), "4 pts after game 1 of 2022–23 (+4 that game) · 328 projected");
   assert.equal(bestSeasonLine(82), "153 pts after game 82 of 2022–23 (+1 that game) · 153 projected");
+});
+
+test("dueForCheck: always before the first check", () => {
+  assert.equal(dueForCheck(null, 0, 600000), true);
+  assert.equal(dueForCheck(null, 1e12, 600000), true);
+});
+
+test("dueForCheck: not under the gap, then at and past it", () => {
+  const last = 1_000_000;
+  assert.equal(dueForCheck(last, last, 600000), false);
+  assert.equal(dueForCheck(last, last + 599999, 600000), false);
+  assert.equal(dueForCheck(last, last + 600000, 600000), true);
+  assert.equal(dueForCheck(last, last + 900000, 600000), true);
 });

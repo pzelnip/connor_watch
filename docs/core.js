@@ -173,6 +173,13 @@ const Core = (() => {
     return fmt.format(date);
   }
 
+  // Whether an open tab is due to check games.json for new data again:
+  // always before the first check (lastCheckMs null), then once minGapMs has
+  // passed since the last one. Times are in milliseconds.
+  function dueForCheck(lastCheckMs, nowMs, minGapMs) {
+    return lastCheckMs === null || nowMs - lastCheckMs >= minGapMs;
+  }
+
   // ---- games.json -> full game objects ----
 
   // games.json's season, "20262027", as the page shows it: "2026–27" (en
@@ -317,7 +324,7 @@ const Core = (() => {
   return {
     plural, project, projectAt, BEST_SEASON, paceSeries, bestSeasonLine, projectSplit, heroNote, chaseText,
     resultText, optionText, tooltipLine,
-    localGameDay, isOtherDay, whenText, fmtDay,
+    localGameDay, isOtherDay, whenText, fmtDay, dueForCheck,
     seasonLabel, TEAMS, KEYS, enrichGames, computeStreaks, bestPerPlayer, rankRows, halfwayStats,
   };
 })();

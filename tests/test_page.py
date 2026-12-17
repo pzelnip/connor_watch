@@ -310,6 +310,33 @@ class PlaceholderTest(unittest.TestCase):
                          + before_cards.count("clearPlaceholders();\n      return;"), 3)
 
 
+class DataWatcherTest(unittest.TestCase):
+    """A tab left open reloads when games.json changes; see startDataWatcher."""
+
+    def setUp(self):
+        self.page = read(INDEX_HTML)
+
+    def test_main_keeps_the_response_text(self):
+        main = function_source(self.page, "main")
+        self.assertIn(".text()", main)
+        self.assertNotIn("resp.json()", main)
+
+    def test_watcher_starts_once_after_every_early_return(self):
+        main = function_source(self.page, "main")
+        self.assertEqual(main.count("startDataWatcher()"), 1)
+        self.assertGreater(main.index("startDataWatcher()"),
+                           main.index('getElementById("cards").innerHTML'))
+
+    def test_check_reloads(self):
+        self.assertIn("location.reload()", function_source(self.page, "checkForNewData"))
+
+    def test_watcher_triggers(self):
+        watcher = function_source(self.page, "startDataWatcher")
+        for text in ['"visibilitychange"', "setInterval", "document.hidden"]:
+            with self.subTest(text=text):
+                self.assertIn(text, watcher)
+
+
 class UnicodeRangeParseTest(unittest.TestCase):
     def test_single_points_and_ranges(self):
         self.assertEqual(parse_unicode_range("U+0000-00FF, U+0131,U+2000-206F"),

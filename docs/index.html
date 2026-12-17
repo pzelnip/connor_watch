@@ -679,7 +679,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Pure helpers from core.js (shared with the Node tests).
   const {
     plural, project, projectAt, BEST_SEASON, paceSeries, bestSeasonLine, projectSplit, heroNote, chaseText, resultText,
-    optionText, tooltipLine, whenText, fmtDay, localGameDay, isOtherDay,
+    optionText, tooltipLine, whenText, fmtDay, localGameDay, isOtherDay, dueForCheck,
     seasonLabel, enrichGames, computeStreaks, rankRows, halfwayStats,
   } = Core;
 
@@ -1372,13 +1372,68 @@ document.addEventListener("DOMContentLoaded", () => {
     }).observe(scoreboard);
   }
 
+  // ---- Fresh data for a tab left open ----
+
+  // update.sh pushes new data hourly, but the page fetches games.json once.
+  // So while the tab is visible, look again now and then, and reload the page
+  // if the data changed. A reload reuses the tested first-load path, where
+  // re-running main() would add its listeners and timers a second time.
+  // A hidden tab never reloads: content doesn't jump while nobody's looking.
+  const CHECK_GAP_MS = 10 * 60e3;   // at most one check per 10 minutes
+  const CHECK_EVERY_MS = 15 * 60e3; // while the tab stays visible
+  let loadedText = null;            // the games.json text that was rendered
+  let lastCheckMs = null;
+  let checking = false;
+
+  // no-cache makes this a cheap 304 when nothing changed. Errors are ignored:
+  // the page already has data, and the next check tries again.
+  async function checkForNewData() {
+    try {
+      const resp = await fetch("games.json", { cache: "no-cache" });
+      if (!resp.ok) return;
+      const text = await resp.text();
+      if (text !== loadedText) location.reload();
+    } catch (e) {
+      // Ignored; see above.
+    }
+  }
+
+  // focus and visibilitychange often fire together, so the time and the
+  // in-flight flag are set before the fetch starts. A failed check still
+  // counts toward the gap.
+  async function maybeCheck() {
+    if (document.hidden || checking || !dueForCheck(lastCheckMs, Date.now(), CHECK_GAP_MS)) return;
+    lastCheckMs = Date.now();
+    checking = true;
+    try {
+      await checkForNewData();
+    } finally {
+      checking = false;
+    }
+  }
+
+  // Called once, after a successful first render. Timers still fire
+  // (throttled) in hidden tabs, so the interval checks document.hidden too.
+  function startDataWatcher() {
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) maybeCheck();
+    });
+    window.addEventListener("focus", maybeCheck);
+    setInterval(() => {
+      if (document.hidden) return;
+      maybeCheck();
+    }, CHECK_EVERY_MS);
+  }
+
   async function main() {
     let games;
     let data;
+    let responseText;
     try {
       const resp = await fetch("games.json", { cache: "no-cache" });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      data = await resp.json();
+      responseText = await resp.text();
+      data = JSON.parse(responseText);
       games = data.games;
     } catch (e) {
       document.getElementById("hero-note").innerHTML =
@@ -1479,6 +1534,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     footer += `Projections assume he plays every remaining game at his current per-game pace.`;
     document.getElementById("footer").textContent = footer;
+
+    loadedText = responseText;
+    startDataWatcher();
   }
 
   // The deploy workflow swaps the footer placeholder for a commit link. Locally
