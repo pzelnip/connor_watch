@@ -593,7 +593,15 @@
             "start": "2026-12-18T01:00:00Z",
             "oppon": "DAL",
             "home": true,
-            "played": false
+            "played": true,
+            "edm_score": 5,
+            "opp_score": 1,
+            "g": 2,
+            "a": 1,
+            "sog": 4,
+            "+/-": 3,
+            "toi": "23:21",
+            "ppp": 1
         },
         {
             "id": 2026020569,
