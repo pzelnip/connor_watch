@@ -609,7 +609,16 @@
             "start": "2026-12-19T20:30:00Z",
             "oppon": "UTA",
             "home": true,
-            "played": false
+            "played": true,
+            "edm_score": 3,
+            "opp_score": 2,
+            "ot": "OT",
+            "g": 1,
+            "a": 1,
+            "sog": 1,
+            "+/-": -1,
+            "toi": "24:10",
+            "tentative": true
         },
         {
             "id": 2026020583,
