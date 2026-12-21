@@ -72,6 +72,31 @@ const Core = (() => {
     return { g, a: pts - g, pts };
   }
 
+  // ---- Since your last visit ----
+
+  // What changed since the visitor last saw the page. prev is the stored
+  // snapshot, parsed ({ v: 1, completed, points, proj }), or null; now is
+  // { completed, points, proj } for the current data. `completed` is the
+  // Oilers' completed games, which moves after every game, missed or not.
+  // Returns null (treat as a first visit) unless prev is a valid snapshot
+  // from fewer completed games: equal means no new game, and more means the
+  // season rolled over or the data was corrected. Otherwise returns
+  // { dir: "up" | "down" | "same", from: prev.proj, text }, e.g.
+  // "↑ 5 since your last visit · +4 pts in 2 games".
+  function visitDelta(prev, now) {
+    const isCount = n => Number.isInteger(n) && n >= 0;
+    if (!prev || typeof prev !== "object" || prev.v !== 1) return null;
+    if (!["completed", "points", "proj"].every(k => isCount(prev[k]))) return null;
+    if (prev.completed >= now.completed) return null;
+    const diff = now.proj - prev.proj;
+    const dir = diff > 0 ? "up" : diff < 0 ? "down" : "same";
+    const pts = now.points - prev.points;
+    const games = now.completed - prev.completed;
+    const head = dir === "same" ? "No change in pace" : `${dir === "up" ? "↑" : "↓"} ${Math.abs(diff)}`;
+    const tail = `${pts < 0 ? "−" : "+"}${Math.abs(pts)} ${plural(Math.abs(pts), "pt")} in ${games} ${plural(games, "game")}`;
+    return { dir, from: prev.proj, text: `${head} since your last visit · ${tail}` };
+  }
+
   // The line under the hero number: his line so far and what's left, e.g.
   // "30 points in 12 games played (2.50 per game), missed 2 · 70 of 84 games
   // remaining". Plain text. prerender.py writes the same line for the first
@@ -333,6 +358,7 @@ const Core = (() => {
 
   return {
     plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText,
+    visitDelta,
     resultText, optionText, tooltipLine,
     localGameDay, isOtherDay, whenText, fmtDay, dueForCheck,
     seasonLabel, TEAMS, KEYS, enrichGames, computeStreaks, bestPerPlayer, rankRows, halfwayStats,

@@ -11,6 +11,9 @@ The page shows:
 - Projected goals, assists and points over the 84-game season
 - Points banked toward 200, with the projected finish marked on the same bar,
   and the per-game pace he needs to reach 200 next to his actual pace
+- For a returning visitor, after new games: the projection counts up (or
+  down) from what they saw last time, with a line saying what changed since
+  their last visit
 - A sticky copy of the projection that stays in view once the hero scrolls away
 - Current and best point streaks
 - The Oilers' next game, with arrows to step through the rest of the schedule
@@ -26,6 +29,11 @@ The page shows:
 A tab left open keeps up with the hourly data updates: while it's visible, it
 checks `games.json` at most every 10 minutes (and when you come back to it),
 and reloads if the data changed. A hidden tab never reloads.
+
+To show what changed since your last visit, the page keeps one small
+`localStorage` entry, `connorwatch:lastSeen`: the number of completed games,
+his points and the projection it last showed. Nothing else is stored, and
+nothing leaves the browser. With storage blocked, every visit is a first visit.
 
 ## Running it locally
 

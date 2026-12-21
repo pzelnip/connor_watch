@@ -186,8 +186,22 @@
   .big {
     font-family: var(--font-display); font-size: clamp(4.5rem, 15vw, 6rem);
     line-height: 1; letter-spacing: 0.03em; margin: 4px 0; color: var(--orange);
+    font-variant-numeric: tabular-nums;
   }
   .sb-sub { color: var(--muted); font-size: .92rem; margin: 0 0 14px; text-wrap: balance; }
+  /* "Since your last visit": filled in by main() for a returning visitor
+     after new games. Its line is reserved from the first paint, two lines
+     on phones where the text wraps, so filling it moves nothing. */
+  .sb-delta {
+    margin: 0 0 8px; min-height: 1.4em; line-height: 1.4; font-size: .85rem; font-weight: 600;
+    text-wrap: balance; opacity: 0; transition: opacity .5s ease;
+  }
+  @media (max-width: 440px) { .sb-delta { min-height: 2.8em; } }
+  .sb-delta.show { opacity: 1; }
+  .sb-delta.up { color: var(--win); }
+  .sb-delta.down { color: var(--loss); }
+  .sb-delta.same { color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { .sb-delta { transition: none; } }
   .goal-track { position: relative; height: 8px; background: var(--blue-deep); border-radius: 999px; overflow: hidden; }
   /* Two fills: points banked (solid) and where the pace projects the total (faded). */
   .goal-bar, .goal-proj {
@@ -537,6 +551,7 @@
       <div class="sb-label">Projected points</div>
       <div class="big" id="proj-points">–</div>
       <div class="sb-sub" id="hero-note"></div>
+      <p class="sb-delta" id="visit-delta"></p>
       <div class="goal-track" role="progressbar" aria-label="Points toward 200" aria-valuemin="0" aria-valuemax="200" id="goal-track">
         <div class="goal-proj" id="goal-proj"></div>
         <div class="goal-bar" id="goal-bar"></div>
@@ -682,6 +697,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Pure helpers from core.js (shared with the Node tests).
   const {
     plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText, resultText,
+    visitDelta,
     optionText, tooltipLine, whenText, fmtDay, localGameDay, isOtherDay, dueForCheck,
     seasonLabel, enrichGames, computeStreaks, rankRows, halfwayStats,
   } = Core;
@@ -1401,6 +1417,57 @@ document.addEventListener("DOMContentLoaded", () => {
     }).observe(scoreboard);
   }
 
+  // ---- Since your last visit ----
+
+  // One small localStorage entry: what the hero showed last time, as
+  // { v: 1, completed, points, proj } (see visitDelta in core.js). Storage
+  // can throw (private modes, blocked storage); then it's a first visit and
+  // nothing is written.
+  const LAST_SEEN_KEY = "connorwatch:lastSeen";
+  let storageOk = true;
+
+  function readLastSeen() {
+    let raw;
+    try {
+      raw = localStorage.getItem(LAST_SEEN_KEY);
+    } catch (e) {
+      storageOk = false;
+      return null;
+    }
+    try {
+      return raw === null ? null : JSON.parse(raw);
+    } catch (e) {
+      return null; // malformed: a first visit, and the write replaces it
+    }
+  }
+
+  function writeLastSeen(snapshot) {
+    if (!storageOk) return;
+    try {
+      localStorage.setItem(LAST_SEEN_KEY, JSON.stringify({ v: 1, ...snapshot }));
+    } catch (e) {
+      // Ignored: the next visit is a first visit.
+    }
+  }
+
+  // Count el's number from `from` up (or down) to `to` in whole steps, with
+  // an ease-out over about 900ms. It writes `from` and starts the loop in
+  // the same task, so no frame shows `to` before the reset; only the last
+  // frame writes `to`.
+  function animateNumber(el, from, to, ms = 900) {
+    el.textContent = from;
+    let t0 = null;
+    const step = now => {
+      t0 ??= now;
+      const t = Math.min((now - t0) / ms, 1);
+      if (t >= 1) { el.textContent = to; return; }
+      const eased = 1 - (1 - t) ** 3;
+      el.textContent = Math.round(from + (to - from) * eased);
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
   // ---- Fresh data for a tab left open ----
 
   // update.sh pushes new data hourly, but the page fetches games.json once.
@@ -1443,6 +1510,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Called once, after a successful first render. Timers still fire
   // (throttled) in hidden tabs, so the interval checks document.hidden too.
+  // Because new data reloads the page, a tab left open also shows the
+  // "since your last visit" count-up after each game.
   function startDataWatcher() {
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) maybeCheck();
@@ -1496,7 +1565,24 @@ document.addEventListener("DOMContentLoaded", () => {
     const split = projectSplit(goals, assists, gp, remaining);
     const projPoints = split.pts;
 
-    document.getElementById("proj-points").textContent = projPoints;
+    // Since your last visit: read the stored snapshot once, before anything
+    // writes it. The new one is saved once the page has rendered (below).
+    const seen = { completed: completed.length, points, proj: projPoints };
+    const delta = visitDelta(readLastSeen(), seen);
+    const heroNum = document.getElementById("proj-points");
+    // The prerendered number paints first. Count up only for a returning
+    // visitor whose projection changed; otherwise just write it.
+    if (delta && delta.from !== projPoints && !reduceMotion.matches) {
+      animateNumber(heroNum, delta.from, projPoints);
+    } else {
+      heroNum.textContent = projPoints;
+    }
+    if (delta) {
+      const chip = document.getElementById("visit-delta");
+      chip.textContent = delta.text;
+      chip.classList.add(delta.dir);
+      requestAnimationFrame(() => requestAnimationFrame(() => chip.classList.add("show")));
+    }
     document.getElementById("hero-note").textContent =
       heroNote({ points, gp, missed, remaining, total: games.length });
 
@@ -1563,6 +1649,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     footer += `Projections assume he plays every remaining game at his current per-game pace.`;
     document.getElementById("footer").textContent = footer;
+
+    // Everything rendered, so remember what this visit showed.
+    writeLastSeen(seen);
 
     loadedText = responseText;
     startDataWatcher();
