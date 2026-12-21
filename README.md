@@ -156,7 +156,12 @@ Run `make` with no target to list them.
 ## Deployment
 
 Every push to `main` runs the tests, then deploys `docs/` to GitHub Pages only
-if they pass, via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
+if they pass and the push changed `docs/`, `prerender.py` or `scripts/build.sh`
+(everything that shapes the live page), via
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). A push that
+touches only other files (tests, other scripts, the README) runs the tests but
+doesn't deploy; run the workflow by hand (Actions → Deploy to GitHub Pages → Run
+workflow) to deploy anyway.
 Pushes to other branches run the tests too, and pull requests show that result
 ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). A failing test
 on `main` blocks every deploy, including data updates, until it's fixed.
@@ -171,8 +176,8 @@ social) say what he's on pace for. The page's script still recomputes it on
 load.
 
 If the `SLACK_WEBHOOK_URL` repository secret is set, each run posts one
-notification to that Slack channel: success, or failure if either the tests or
-the deploy failed.
+notification to that Slack channel: success, skipped (tests passed but none of
+the site's files changed), or failure if either the tests or the deploy failed.
 
 ## Updating the data
 

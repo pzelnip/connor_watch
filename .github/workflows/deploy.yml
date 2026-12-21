@@ -18,8 +18,39 @@ jobs:
   tests:
     uses: ./.github/workflows/tests.yml
 
+  # Deploy only when the push changed what goes live: docs/, the site's
+  # source, or prerender.py and scripts/build.sh, which transform it at deploy.
+  # Deploy anyway when that can't be told: a manual run, a new branch (before
+  # is all zeros), or a force-push whose old head is no longer fetchable.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      site: ${{ steps.diff.outputs.site }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check whether the site's files changed
+        id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          PATHS="docs/ prerender.py scripts/build.sh"
+          if [ "$GITHUB_EVENT_NAME" != "push" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            echo "Can't diff against the previous push; deploying."
+            echo "site=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$BEFORE" "$GITHUB_SHA" -- $PATHS; then
+            echo "Nothing in $PATHS changed; skipping the deploy."
+            echo "site=false" >> "$GITHUB_OUTPUT"
+          else
+            git diff --stat "$BEFORE" "$GITHUB_SHA" -- $PATHS
+            echo "site=true" >> "$GITHUB_OUTPUT"
+          fi
+
   build-and-deploy:
-    needs: tests
+    needs: [tests, changes]
+    if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -67,9 +98,10 @@ jobs:
         if: steps.deploy2.outcome == 'failure'
 
   # One job posts the result, so each run sends exactly one message, including
-  # when the tests fail and build-and-deploy never runs.
+  # when the tests fail and build-and-deploy never runs, or when it's skipped
+  # because the site's files didn't change.
   notify:
-    needs: [tests, build-and-deploy]
+    needs: [tests, changes, build-and-deploy]
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -78,13 +110,17 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           STATUS: ${{ contains(needs.*.result, 'failure') && 'failure' || 'success' }}
+          DEPLOY_RESULT: ${{ needs.build-and-deploy.result }}
           SITE_URL: https://pzelnip.github.io/connor_watch/
           # Slack member ID (e.g. U0123ABCD) so webhook messages trigger a real @-mention
           SLACK_USER_ID: ${{ vars.SLACK_USER_ID }}
         run: |
           [ -n "$SLACK_WEBHOOK_URL" ] || { echo "SLACK_WEBHOOK_URL not set; skipping"; exit 0; }
           MENTION=""
-          if [ "$STATUS" = "success" ]; then
+          if [ "$STATUS" = "success" ] && [ "$DEPLOY_RESULT" = "skipped" ]; then
+            ICON=":white_check_mark:"
+            RESULT="skipped (tests passed, site files unchanged)"
+          elif [ "$STATUS" = "success" ]; then
             ICON=":white_check_mark:"
             RESULT="succeeded"
           else
