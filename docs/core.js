@@ -131,6 +131,31 @@ const Core = (() => {
       `(<b>${(need / remaining).toFixed(2)}</b> per game, against his <b>${perGame.toFixed(2)}</b>).`;
   }
 
+  // 1 -> "1st", 2 -> "2nd", 11 -> "11th".
+  function ordinal(n) {
+    const teen = n % 100 >= 11 && n % 100 <= 13;
+    return `${n}${(!teen && { 1: "st", 2: "nd", 3: "rd" }[n % 10]) || "th"}`;
+  }
+
+  // Where a season of `pts` points ranks among the best in NHL history, e.g.
+  // "Would be the 8th-best season in NHL history". historyPts holds the
+  // history table's totals. Ranks as rankRows does in its "All seasons" view:
+  // one plus the totals strictly above, and equalling a total is a tie.
+  // finished is true once no games remain.
+  function seasonRankText(pts, historyPts, finished) {
+    const record = Math.max(...historyPts);
+    if (pts > record) return finished ? "Finished with a new NHL record" : "Would be a new NHL record";
+    if (pts === record) {
+      return finished ? "Finished level with Gretzky's NHL record" : "Would tie Gretzky's NHL record";
+    }
+    if (pts < Math.min(...historyPts)) {
+      return `${finished ? "Finished" : "Would be"} outside the top ${historyPts.length} seasons in NHL history`;
+    }
+    const nth = `the ${ordinal(historyPts.filter(p => p > pts).length + 1)}-best season in NHL history`;
+    if (historyPts.includes(pts)) return `${finished ? "Finished tied" : "Would tie"} for ${nth}`;
+    return `${finished ? "Finished as" : "Would be"} ${nth}`;
+  }
+
   // Text for one game, shared by the season strip, the game log dropdown and
   // the chart tooltip. Dates come in already formatted, so these don't depend
   // on the viewer's locale or time zone. A tentative game's stats come from
@@ -358,7 +383,7 @@ const Core = (() => {
 
   return {
     plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText,
-    visitDelta,
+    visitDelta, seasonRankText,
     resultText, optionText, tooltipLine,
     localGameDay, isOtherDay, whenText, fmtDay, dueForCheck,
     seasonLabel, TEAMS, KEYS, enrichGames, computeStreaks, bestPerPlayer, rankRows, halfwayStats,

@@ -2,7 +2,7 @@
 // already formatted, so these don't depend on locale or time zone.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { resultText, optionText, tooltipLine, visitDelta } = require("../../docs/core.js");
+const { resultText, optionText, tooltipLine, visitDelta, seasonRankText } = require("../../docs/core.js");
 
 // Games in the shape the page has after enrichGames().
 const base = { game_num: 12, home_game: false, opponent_abbrev: "VAN" };
@@ -40,6 +40,30 @@ test("a tentative flag on a missed game is ignored", () => {
   assert.equal(resultText(odd), "did not play");
   assert.equal(optionText(odd, "Nov 3"), "Game 12 · Nov 3 @ VAN · DNP");
   assert.equal(tooltipLine(odd, "Nov 3"), "Game 12 · Nov 3 @ VAN · DNP · 28 pts");
+});
+
+// ---- seasonRankText: the line under the hero dial ----
+
+// The history table's totals, in its order.
+const HISTORY_PTS = [215, 212, 208, 205, 199, 196, 183, 168, 168, 164, 163, 161, 160, 155, 152, 153];
+
+test("seasonRankText", () => {
+  const cases = [
+    [216, "Would be a new NHL record", "Finished with a new NHL record"],
+    [215, "Would tie Gretzky's NHL record", "Finished level with Gretzky's NHL record"],
+    [213, "Would be the 2nd-best season in NHL history", "Finished as the 2nd-best season in NHL history"],
+    [210, "Would be the 3rd-best season in NHL history", "Finished as the 3rd-best season in NHL history"],
+    [183, "Would tie for the 7th-best season in NHL history", "Finished tied for the 7th-best season in NHL history"],
+    [177, "Would be the 8th-best season in NHL history", "Finished as the 8th-best season in NHL history"],
+    [163, "Would tie for the 11th-best season in NHL history", "Finished tied for the 11th-best season in NHL history"],
+    [162, "Would be the 12th-best season in NHL history", "Finished as the 12th-best season in NHL history"],
+    [152, "Would tie for the 16th-best season in NHL history", "Finished tied for the 16th-best season in NHL history"],
+    [100, "Would be outside the top 16 seasons in NHL history", "Finished outside the top 16 seasons in NHL history"],
+  ];
+  for (const [pts, live, finished] of cases) {
+    assert.equal(seasonRankText(pts, HISTORY_PTS, false), live);
+    assert.equal(seasonRankText(pts, HISTORY_PTS, true), finished);
+  }
 });
 
 // ---- visitDelta: "since your last visit" ----

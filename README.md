@@ -9,8 +9,12 @@ Live site: <https://pzelnip.github.io/connor_watch/>
 The page shows:
 
 - Projected goals, assists and points over the 84-game season
-- Points banked toward 200, with the projected finish marked on the same bar,
-  and the per-game pace he needs to reach 200 next to his actual pace
+- A "Road to 200" dial around the projected total: an arc for the points
+  banked, a fainter one on to the projected finish with a puck at its tip, and
+  marks at his career best (153), the goal (200) and Gretzky's record (215).
+  It sweeps up on load (not with reduced motion)
+- Where that total would rank among the best seasons in NHL history, and the
+  per-game pace he needs to reach 200 next to his actual pace
 - For a returning visitor, after new games: the projection counts up (or
   down) from what they saw last time, with a line saying what changed since
   their last visit
@@ -90,7 +94,9 @@ fail the run instead of skipping the JavaScript tests.
 
 `tests/js/season.test.js` covers the season logic the page draws from, which
 also lives in `core.js`: turning `games.json` into full game objects, point
-streaks, the history table's ranking, and the halfway-mark numbers. The code
+streaks, the history table's ranking, and the halfway-mark numbers.
+`tests/js/page.test.js` checks that the page's script parses, and that the
+`core.js` names and element ids it uses exist. Beyond that, the code
 that draws the page (the DOM, formatting and animation in `index.html`) isn't
 covered by the tests, so check it by hand with `./dev_server.sh`.
 
