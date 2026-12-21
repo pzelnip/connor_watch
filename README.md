@@ -23,6 +23,8 @@ The page shows:
   and a fainter line for the same projection through his 153-point 2022–23
   season. Its tooltips run ahead of the current game to the end of the
   schedule, showing the upcoming games and where 2022–23 stood at each one.
+  It draws itself in the first time it scrolls into view, and a slow pulse
+  on the end dot marks the latest game (neither with reduced motion).
 - Where the projection ranks among the best single seasons in NHL history
 - A game-by-game log, with a strip of every game coloured by points
 

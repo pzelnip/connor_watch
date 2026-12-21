@@ -392,6 +392,47 @@
   .pace-chart .half text { fill: var(--orange-hot); font-size: 11px; font-weight: 600; }
   .pace-chart .half-dot { fill: var(--surface); stroke: var(--orange-hot); stroke-width: 2; }
   .pace-chart .crosshair { stroke: var(--muted); stroke-width: 1; }
+  /* A slow ring around the end dot: "live, as of the latest game". Hidden
+     by default; the animation exists only when motion is allowed, so a
+     redraw can never start it under reduced motion. */
+  .pace-chart .end-pulse {
+    fill: none; stroke: var(--orange); stroke-width: 2; opacity: 0;
+    transform-box: fill-box; transform-origin: center; vector-effect: non-scaling-stroke;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .pace-chart .end-pulse { animation: end-pulse 2.4s ease-out infinite; }
+    @keyframes end-pulse {
+      from { transform: scale(1); opacity: .7; }
+      to { transform: scale(3.2); opacity: 0; }
+    }
+  }
+  /* Draw-in, the first time the chart scrolls into view (renderPaceChart).
+     .intro-pending holds the start state; .intro-play runs the transitions;
+     both come off once it's done. The series path has pathLength="1", so
+     a dash of 1 is its whole length. */
+  .pace-chart.intro-pending .series { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .pace-chart.intro-pending .area,
+  .pace-chart.intro-pending .best,
+  .pace-chart.intro-pending .end-label { opacity: 0; }
+  .pace-chart.intro-pending .end-dot { opacity: 0; transform: scale(.2); }
+  .pace-chart.intro-pending .end-dot,
+  .pace-chart.intro-pending .result-strip rect { transform-box: fill-box; }
+  .pace-chart.intro-pending .end-dot { transform-origin: center; }
+  .pace-chart.intro-pending .result-strip rect { transform: scaleY(0); transform-origin: bottom; }
+  .pace-chart.intro-pending .end-pulse { visibility: hidden; }
+  .pace-chart.intro-pending.intro-play .series {
+    stroke-dashoffset: 0; transition: stroke-dashoffset 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .pace-chart.intro-pending.intro-play .area { opacity: 1; transition: opacity 1.2s ease; }
+  .pace-chart.intro-pending.intro-play .best { opacity: .75; transition: opacity 1.2s ease; }
+  .pace-chart.intro-pending.intro-play .result-strip rect {
+    transform: none; transition: transform .45s ease-out calc(var(--i) * 8ms);
+  }
+  .pace-chart.intro-pending.intro-play .end-dot {
+    opacity: 1; transform: none;
+    transition: opacity .25s ease 1.1s, transform .4s cubic-bezier(0.34, 1.56, 0.64, 1) 1.1s;
+  }
+  .pace-chart.intro-pending.intro-play .end-label { opacity: 1; transition: opacity .3s ease 1.2s; }
   /* Shared tooltip look: the chart tip and the next-game start-time tip. */
   .pace-tip, .ng-when::after {
     background: var(--blue-deep); border: 1px solid var(--blue-light); border-radius: 8px;
@@ -1053,8 +1094,27 @@ document.addEventListener("DOMContentLoaded", () => {
     const host = document.getElementById("pace-chart");
     const tip = document.getElementById("pace-tip");
     let active = points.length - 1;
+    // Draw-in: the first time the chart is seen, unless motion is reduced.
+    let drawnIn = reduceMotion.matches || !("IntersectionObserver" in window);
+    let introTimer = null;
+
+    // Run the draw-in on the SVG that's in the DOM now. The start state is
+    // already applied (.intro-pending), so adding .intro-play starts the CSS
+    // transitions. A timer, not transitionend, ends it, as the game log's
+    // swap avoids stalled `finished` promises.
+    function playIntro() {
+      host.getBoundingClientRect(); // make sure the start state is styled
+      host.classList.add("intro-play");
+      introTimer = setTimeout(endIntro, 1600);
+    }
+    function endIntro() {
+      clearTimeout(introTimer);
+      host.classList.remove("intro-pending", "intro-play");
+    }
 
     function draw() {
+      // A redraw mid-intro shows the final chart instead.
+      if (host.classList.contains("intro-play")) endIntro();
       host.textContent = "";
       const W = host.clientWidth, H = host.clientHeight;
       // m.b leaves room for the x labels and the per-game result strip below.
@@ -1134,11 +1194,16 @@ document.addEventListener("DOMContentLoaded", () => {
       }, svg);
 
       // Series line + end dot with direct label.
-      svgEl("path", { class: "series", d: linePath }, svg);
+      // pathLength lets the draw-in's CSS dash the whole line without measuring it.
+      svgEl("path", { class: "series", d: linePath, pathLength: 1 }, svg);
       const last = points[points.length - 1];
       const halfPt = points.find(p => p.x === HALFWAY);
       if (halfPt && halfPt !== last) svgEl("circle", { class: "half-dot", cx: sx(halfPt.x), cy: sy(halfPt.y), r: 4 }, svg);
-      svgEl("circle", { class: "dot", cx: sx(last.x), cy: sy(last.y), r: 4.5 }, svg);
+      svgEl("circle", {
+        class: "end-pulse", cx: sx(last.x), cy: sy(last.y), r: 4.5,
+        "aria-hidden": "true", "pointer-events": "none",
+      }, svg);
+      svgEl("circle", { class: "dot end-dot", cx: sx(last.x), cy: sy(last.y), r: 4.5 }, svg);
       svgEl("text", { class: "end-label", x: sx(last.x) + 9, y: sy(last.y) + 4 }, svg)
         .textContent = Math.round(last.y);
 
@@ -1157,6 +1222,7 @@ document.addEventListener("DOMContentLoaded", () => {
         svgEl("rect", {
           class: cls, x: sx(g.game_num) - barW / 2, y: stripBase - h,
           width: barW, height: h, rx: Math.min(1, barW / 4),
+          style: `--i: ${g.game_num}`, // staggers the draw-in
         }, strip);
       });
 
@@ -1245,7 +1311,20 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     }
 
+    // Hold the start state from the first draw, so the chart never shows
+    // whole and then snaps back. The class is on the host, so redraws
+    // before the intro plays keep it. The observer is never re-armed.
+    if (!drawnIn) host.classList.add("intro-pending");
     draw();
+    if (!drawnIn) {
+      const io = new IntersectionObserver(entries => {
+        if (!entries.some(e => e.isIntersecting)) return;
+        io.disconnect();
+        drawnIn = true;
+        playIntro();
+      }, { threshold: 0.3 });
+      io.observe(host);
+    }
     let lastW = host.clientWidth;
     new ResizeObserver(() => {
       if (host.clientWidth !== lastW) { lastW = host.clientWidth; draw(); }
