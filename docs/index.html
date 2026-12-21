@@ -477,6 +477,30 @@
   tr.projected td { background: var(--proj-bg); font-style: italic; }
   tr.projected td:first-child { box-shadow: inset 3px 0 0 var(--orange); }
   tr.projected td.pts { color: var(--orange-hot); }
+  /* A bar beside each row's points, scaled from 140 to 215 (BAR_MIN and
+     BAR_MAX in renderHistory) so the differences show. The projected row's
+     is in two parts, like the hero track: banked (solid, to --b) and
+     projected (faded, to --w), outlined so it stands out from the card. */
+  th.bar-col, td.bar { width: 1%; padding-left: 4px; }
+  .pts-bar {
+    position: relative; display: block; width: 120px; min-width: 120px; height: 8px;
+    border-radius: 999px; background: var(--blue-deep); overflow: hidden;
+  }
+  .pts-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; }
+  .pts-bar .hist-part { width: calc(var(--w) * 100%); background: var(--ice-faint); }
+  .pts-bar .bank-part { width: calc(var(--b) * 100%); background: var(--orange); z-index: 1; }
+  .pts-bar .proj-part {
+    width: calc(var(--w) * 100%); transform-origin: left;
+    background: rgba(255, 76, 0, 0.32); box-shadow: inset 0 0 0 1px var(--orange);
+  }
+  /* The projected part grows from the banked points the first time the
+     table scrolls into view; main() adds .grown then, and rows drawn later
+     start grown. --s is --b / --w. */
+  @media (prefers-reduced-motion: no-preference) {
+    .table-wrap:not(.grown) .pts-bar .proj-part { transform: scaleX(var(--s)); }
+    .pts-bar .proj-part { transition: transform 1s cubic-bezier(0.22, 1, 0.36, 1) .15s; }
+  }
+  @media (max-width: 479px) { th.bar-col, td.bar { display: none; } }
   .badge {
     display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
     font-size: .68rem; font-style: normal; font-weight: 700;
@@ -676,6 +700,7 @@
           <tr>
             <th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Team</th><th scope="col">Season</th>
             <th scope="col" class="num">GP</th><th scope="col" class="num">G</th><th scope="col" class="num">A</th><th scope="col" class="num">Pts</th>
+            <th scope="col" class="bar-col"><span class="visually-hidden">Points bar</span></th>
           </tr>
         </thead>
         <tbody id="history-body"></tbody>
@@ -778,6 +803,22 @@ document.addEventListener("DOMContentLoaded", () => {
   let projection = null;
   let bestOnly = false;
 
+  // The points bars' scale: 140 points is an empty bar, 215 a full one.
+  const BAR_MIN = 140;
+  const BAR_MAX = 215;
+  const barFrac = pts => Math.min(Math.max((pts - BAR_MIN) / (BAR_MAX - BAR_MIN), 0), 1);
+
+  function ptsBar(r) {
+    const w = barFrac(r.pts);
+    if (!r.projected) {
+      return `<span class="pts-bar" aria-hidden="true" style="--w: ${w.toFixed(4)}"><i class="hist-part"></i></span>`;
+    }
+    const b = Math.min(barFrac(r.banked ?? 0), w);
+    const s = w ? b / w : 1;
+    return `<span class="pts-bar" aria-hidden="true" style="--w: ${w.toFixed(4)}; --b: ${b.toFixed(4)}; --s: ${s.toFixed(4)}">` +
+      `<i class="bank-part"></i><i class="proj-part"></i></span>`;
+  }
+
   function renderHistory() {
     const rows = rankRows([...HISTORY, ...(projection ? [projection] : [])], bestOnly);
     const keys = [];
@@ -801,6 +842,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <td class="num">${r.g}</td>
           <td class="num">${r.a}</td>
           <td class="num pts">${r.pts}</td>
+          <td class="bar">${ptsBar(r)}</td>
         </tr>`;
     }).join("");
     swapRows(html, keys);
@@ -857,6 +899,23 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }
     });
+  }
+
+  // Grow the projected row's bar once, the first time the table scrolls
+  // into view. .table-wrap isn't re-rendered, so its .grown class outlives
+  // toggles and FLIP swaps, which then never replay the grow.
+  let historyGrown = false;
+  function armHistoryGrow() {
+    const wrap = document.querySelector(".history .table-wrap");
+    const grow = () => { historyGrown = true; wrap.classList.add("grown"); };
+    if (historyGrown) return;
+    if (reduceMotion.matches || !("IntersectionObserver" in window)) { grow(); return; }
+    const io = new IntersectionObserver(entries => {
+      if (!entries.some(e => e.isIntersecting)) return;
+      io.disconnect();
+      grow();
+    }, { threshold: 0.3 });
+    io.observe(wrap);
   }
 
   document.querySelectorAll(".toggle button").forEach(btn => {
@@ -1713,9 +1772,11 @@ document.addEventListener("DOMContentLoaded", () => {
       g: split.g,
       a: split.a,
       pts: split.pts,
+      banked: points, // for the bar's solid part
       projected: true,
     };
     renderHistory();
+    armHistoryGrow();
 
     const last = played[played.length - 1];
     const lastTeamGame = completed[completed.length - 1];

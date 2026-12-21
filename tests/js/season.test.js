@@ -139,6 +139,17 @@ test("a projected row tying a season ranks ahead of it, both tied at the same ra
   assert.deepEqual(ranks(rankRows([projected(199), ...HISTORY], false)), ranks(rows));
 });
 
+test("rankRows keeps each row's other fields", () => {
+  // The page passes the projected row's banked points (for its bar) this way.
+  for (const bestOnly of [false, true]) {
+    const rows = rankRows([...HISTORY, { ...projected(175), banked: 75, logo: "EDM" }], bestOnly);
+    const row = rows.find(r => r.projected);
+    assert.equal(row.banked, 75);
+    assert.equal(row.logo, "EDM");
+    assert.equal(row.pts, 175);
+  }
+});
+
 test("rankRows doesn't reorder the rows it's given", () => {
   const input = [...HISTORY].reverse();
   const copy = [...input];

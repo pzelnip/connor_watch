@@ -25,7 +25,10 @@ The page shows:
   schedule, showing the upcoming games and where 2022–23 stood at each one.
   It draws itself in the first time it scrolls into view, and a slow pulse
   on the end dot marks the latest game (neither with reduced motion).
-- Where the projection ranks among the best single seasons in NHL history
+- Where the projection ranks among the best single seasons in NHL history,
+  with a bar beside each season's points (hidden on phones). The projected
+  row's bar shows his banked points and the projected rest, which grows in
+  the first time the table scrolls into view
 - A game-by-game log, with a strip of every game coloured by points
 
 A tab left open keeps up with the hourly data updates: while it's visible, it
