@@ -626,7 +626,15 @@
             "start": "2026-12-21T00:00:00Z",
             "oppon": "ANA",
             "home": true,
-            "played": false
+            "played": true,
+            "edm_score": 3,
+            "opp_score": 2,
+            "g": 1,
+            "a": 1,
+            "sog": 4,
+            "+/-": 2,
+            "toi": "25:17",
+            "tentative": true
         },
         {
             "id": 2026020613,
