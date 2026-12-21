@@ -740,35 +740,49 @@
   .gl-dnp { margin-top: 16px; padding: 14px; border-radius: 8px; background: var(--blue-deep); color: var(--muted); text-align: center; font-weight: 600; }
 
   /* ---------- Season strip ---------- */
+  /* A skyline: one column per scheduled game, one block per point, goals at
+     the bottom. The columns are too thin to be tap targets (WCAG 2.2 target
+     size), so the strip as a whole takes the pointer and finds the nearest
+     one. The select and the arrows are the accessible way to do the same. */
+  .skyline { position: relative; margin-bottom: 8px; padding-bottom: 7px; }
   .strip {
-    display: grid; grid-template-columns: repeat(var(--n, 84), 1fr); gap: 2px;
-    margin-bottom: 8px;
+    display: grid; grid-template-columns: repeat(var(--n, 84), minmax(0, 1fr)); gap: 2px; align-items: end;
+    height: 84px; cursor: pointer; touch-action: pan-y; /* a vertical swipe still scrolls */
+    -webkit-user-select: none; user-select: none;
   }
-  /* Display only: the cells are too small to be tap targets (WCAG 2.2
-     target size), so games are picked with the select, the arrows or the
-     chart instead. */
-  .strip span {
-    display: block; border-radius: 2px; height: 26px;
-    background-color: var(--blue-light); position: relative;
-  }
-  .strip span[data-p="1"] { background-color: #8a3a1c; }
-  .strip span[data-p="2"] { background-color: #c94210; }
-  .strip span[data-p="3"] { background-color: var(--orange); }
-  .strip span[data-p="4"] { background-color: #ffb07a; }
-  /* Provisional (box-score) games: white dots with a dark ring over the points
-     colour, so they show on every colour and don't clash with the selected
-     outline or the upcoming inset shadow. */
-  .strip span.tentative {
-    background-image: radial-gradient(circle, var(--white) 0 0.8px,
-      var(--blue-deep) 0.8px 1.4px, transparent 1.4px);
-    background-size: 4px 4px;
-  }
-  .strip span.dnp { background: repeating-linear-gradient(135deg, var(--blue-light) 0 2px, transparent 2px 5px); }
-  .strip span.upcoming { background: none; box-shadow: inset 0 0 0 1px var(--border); }
+  .strip span { display: flex; flex-direction: column-reverse; gap: 2px; min-width: 0; }
   .strip span.half { margin-left: 3px; }
-  .strip span.current { outline: 2px solid var(--white); outline-offset: 1px; z-index: 1; }
-  @media (max-width: 560px) { .strip { gap: 1px; } .strip span { height: 20px; border-radius: 1px; } }
-  .strip-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ice-faint); font-size: .78rem; margin: 0 0 12px; }
+  .strip span.hover { filter: brightness(1.25); }
+  .strip i { display: block; flex: none; height: 10px; border-radius: 2px; background: var(--blue-light); }
+  .strip .goal { background: var(--orange); }
+  .strip .assist { background: var(--ice-soft); }
+  .strip .more { background: var(--white); } /* the top block of a night too big to draw */
+  .strip .none { height: 3px; }
+  .strip .dnp { background: repeating-linear-gradient(135deg, var(--blue-light) 0 2px, transparent 2px 5px); }
+  .strip .upcoming { background: none; box-shadow: inset 0 0 0 1px var(--border); }
+  .strip .provisional { align-self: center; width: 4px; height: 4px; border-radius: 50%; background: var(--white); }
+  /* The shown game's marker, moved by setupGameLog(). */
+  .strip-marker {
+    position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 2px; background: var(--white);
+    pointer-events: none; transition: transform .22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .strip-flag { left: 0; bottom: calc(100% + 4px); font-variant-numeric: tabular-nums; }
+  /* Drop-in, the first time it's seen: the pending class holds the blocks up,
+     the play class lets them fall. --g is the game and --b the block. */
+  .strip.drop-pending i { opacity: 0; transform: translateY(-28px); }
+  .strip.drop-pending.drop-play i {
+    opacity: 1; transform: none;
+    transition: transform .34s cubic-bezier(0.34, 1.56, 0.64, 1), opacity .34s ease;
+    transition-delay: calc(var(--g) * 9ms + var(--b) * 25ms);
+  }
+  @media (max-width: 560px) {
+    .strip { gap: 1px; height: 64px; }
+    .strip span { gap: 1px; }
+    .strip i { height: 8px; border-radius: 1px; }
+  }
+  @media (max-width: 359px) { .strip i { border-radius: 0; } } /* columns under 3px wide would blur */
+  @media (prefers-reduced-motion: reduce) { .strip-marker { transition: none; } }
+  .strip-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: .78rem; margin: 0 0 12px; }
   .strip-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
   .strip-legend [hidden] { display: none; }
 
@@ -956,18 +970,21 @@
         <button type="button" id="gl-next" aria-label="Next game">›</button>
       </div>
     </div>
-    <!-- A visual summary only: the select and arrows above are the controls,
-         and each game's details are in the card below. -->
-    <div class="strip" id="strip" aria-hidden="true"></div>
+    <!-- Drag across it to flip through the games. Hidden from screen readers:
+         the select and arrows above do the same, and each game's details
+         are in the card below. -->
+    <div class="skyline" id="skyline" aria-hidden="true">
+      <div class="strip" id="strip"></div>
+      <span class="strip-marker" id="strip-marker"></span>
+      <div class="pace-tip strip-flag" id="strip-flag" hidden></div>
+    </div>
     <p class="strip-legend">
-      <span><i style="background:var(--blue-light)"></i>0 pts</span>
-      <span><i style="background:#8a3a1c"></i>1</span>
-      <span><i style="background:#c94210"></i>2</span>
-      <span><i style="background:var(--orange)"></i>3</span>
-      <span><i style="background:#ffb07a"></i>4+</span>
+      <span><i style="background:var(--orange)"></i>Goal</span>
+      <span><i style="background:var(--ice-soft)"></i>Assist</span>
+      <span><i style="background:var(--blue-light);height:3px;vertical-align:1px"></i>No points</span>
       <span><i style="background:repeating-linear-gradient(135deg,var(--blue-light) 0 2px,transparent 2px 5px)"></i>Didn't play</span>
       <span><i style="box-shadow:inset 0 0 0 1px var(--border)"></i>Upcoming</span>
-      <span id="legend-provisional" hidden><i style="background-color:#c94210;background-image:radial-gradient(circle,var(--white) 0 0.8px,var(--blue-deep) 0.8px 1.4px,transparent 1.4px);background-size:4px 4px"></i>Provisional</span>
+      <span id="legend-provisional" hidden><i style="background:var(--white);width:4px;height:4px;border-radius:50%;vertical-align:3px"></i>Provisional</span>
     </p>
     <div class="card" id="gl-body"></div>
   </section>
@@ -1000,7 +1017,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Pure helpers from core.js (shared with the Node tests).
   const {
-    plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText, resultText,
+    plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText,
     visitDelta, seasonRankText, whatIfTotal,
     optionText, tooltipLine, whenText, countdownParts, TEAM_COLORS, fmtDay, localGameDay, isOtherDay, dueForCheck,
     seasonLabel, enrichGames, computeStreaks, rankRows, halfwayStats,
@@ -1777,19 +1794,26 @@ document.addEventListener("DOMContentLoaded", () => {
       return `<option value="${idx}">${optionText(g, fmtDate(g.date, { month: "short", day: "numeric" }))}</option>`;
     }).join("");
 
-    // Season strip: one cell per scheduled game, coloured by points, with the
-    // shown game outlined; a small gap marks halfway. It's display only.
+    // Season strip: a column per scheduled game, a block per point (goals,
+    // then assists), and a small gap at halfway. data-idx is the game's index
+    // in `completed`, which show() takes; upcoming games have none.
     const strip = document.getElementById("strip");
+    const MAX_BLOCKS = 6;
+    function blocks(g) {
+      if (!g.completed) return ["upcoming"];
+      if (!g.played) return ["dnp"];
+      const pts = g.goals + g.assists;
+      const kinds = Array.from({ length: Math.min(pts, MAX_BLOCKS) }, (_, i) => (i < g.goals ? "goal" : "assist"));
+      if (pts > MAX_BLOCKS) kinds[MAX_BLOCKS - 1] = "more";
+      if (!pts) kinds.push("none");
+      if (g.tentative) kinds.push("provisional");
+      return kinds;
+    }
     strip.style.setProperty("--n", allGames.length);
-    strip.innerHTML = allGames.map((g, i) => {
-      const cls = [!g.completed ? "upcoming" : !g.played ? "dnp" : g.tentative ? "tentative" : "",
-        g.game_num === HALFWAY + 1 ? "half" : ""].join(" ").trim();
-      const pts = g.played ? g.goals + g.assists : null;
-      const label = `Game ${g.game_num}, ${fmtDate(g.date, { month: "short", day: "numeric" })} ` +
-        `${g.home_game ? "vs" : "@"} ${g.opponent_abbrev}, ${resultText(g)}`;
-      return `<span class="${cls}"${pts !== null ? ` data-p="${Math.min(pts, 4)}"` : ""}` +
-        `${g.completed ? ` data-idx="${i}"` : ""} title="${label}"></span>`;
-    }).join("");
+    strip.innerHTML = allGames.map((g, i) =>
+      `<span${g.game_num === HALFWAY + 1 ? ' class="half"' : ""} style="--g: ${i}"` +
+      `${g.completed ? ` data-idx="${completed.indexOf(g)}"` : ""}>` +
+      `${blocks(g).map((kind, b) => `<i class="${kind}" style="--b: ${b}"></i>`).join("")}</span>`).join("");
     // The legend explains the dots only when the strip has some.
     if (allGames.some(g => g.played && g.tentative)) {
       document.getElementById("legend-provisional").hidden = false;
@@ -1797,16 +1821,21 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // Crossfade between games: old content fades/slides out, new content
     // fades/slides in from the direction of travel; the card eases to its new height.
+    // With `instant` (scrubbing) it's replaced on the spot.
     let lastIdx = null;
     let swapToken = 0;
-    function render(html, dir) {
+    function render(html, dir, instant) {
       const token = ++swapToken;
       const old = body.firstElementChild;
       const put = () => {
         body.innerHTML = `<div class="gl-content">${html}</div>`;
         watchLogos(body);
       };
-      if (!old || reduceMotion.matches) { put(); return; }
+      if (!old || reduceMotion.matches || instant) {
+        for (const a of body.getAnimations()) a.cancel(); // a height change under way
+        put();
+        return;
+      }
 
       // Single keyframe = animate from wherever it is now (smooth on rapid clicks).
       // The swap runs on a timer rather than the animation's `finished` promise,
@@ -1828,13 +1857,42 @@ document.addEventListener("DOMContentLoaded", () => {
       }, OUT_MS);
     }
 
-    function show(idx) {
+    // Where each column is, relative to .skyline. Measured rather than worked
+    // out, because of the gaps and the extra one at halfway.
+    const skyline = document.getElementById("skyline");
+    const marker = document.getElementById("strip-marker");
+    const columns = [...strip.children];
+    let spots = []; // { mid, width } per column
+    function measure() {
+      const left = skyline.getBoundingClientRect().left;
+      spots = columns.map(el => {
+        const r = el.getBoundingClientRect();
+        return { mid: r.left - left + r.width / 2, width: r.width };
+      });
+      if (lastIdx !== null) placeMarker(lastIdx, false);
+    }
+
+    function placeMarker(idx, glide = true) {
+      const spot = spots[columns.findIndex(el => el.dataset.idx === String(idx))];
+      if (!spot) return;
+      const width = Math.max(spot.width, 6);
+      if (!glide) marker.style.transition = "none";
+      marker.style.width = `${width}px`;
+      marker.style.transform = `translateX(${(spot.mid - width / 2).toFixed(2)}px)`;
+      if (!glide) {
+        marker.getBoundingClientRect(); // apply it before transitions are back on
+        marker.style.transition = "";
+      }
+    }
+
+    // Every way of choosing a game comes through here. idx is an index into
+    // `completed`.
+    function show(idx, instant = false) {
       const g = completed[idx];
       const dir = lastIdx === null ? 0 : Math.sign(idx - lastIdx);
+      placeMarker(idx, lastIdx !== null);
       lastIdx = idx;
       select.value = String(idx);
-      strip.querySelector(".current")?.classList.remove("current");
-      strip.querySelector(`[data-idx="${idx}"]`)?.classList.add("current");
       prev.disabled = idx === 0;
       next.disabled = idx === completed.length - 1;
 
@@ -1878,8 +1936,101 @@ document.addEventListener("DOMContentLoaded", () => {
           <p class="gl-provisional">Provisional: from the box score. His official game log hasn't been
             updated yet, and PP points will appear when it is.</p>` : ""}` : `
           <div class="gl-dnp">Did not play · season total stays at ${ptsThen} pts</div>`}
-      `, dir);
+      `, dir, instant);
     }
+
+    // The blocks drop into place the first time the strip is seen. As with
+    // the chart, a timer ends it rather than transitionend.
+    let dropObserver = null;
+    let dropTimer = null;
+    function endDropIn() {
+      dropObserver?.disconnect();
+      clearTimeout(dropTimer);
+      strip.classList.remove("drop-pending", "drop-play");
+    }
+    if (!reduceMotion.matches && "IntersectionObserver" in window) {
+      strip.classList.add("drop-pending");
+      dropObserver = new IntersectionObserver(entries => {
+        if (!entries.some(e => e.isIntersecting)) return;
+        dropObserver.disconnect();
+        strip.getBoundingClientRect(); // make sure the start state is styled
+        strip.classList.add("drop-play");
+        dropTimer = setTimeout(endDropIn, 1400);
+      }, { threshold: 0.4 });
+      dropObserver.observe(strip);
+    }
+
+    // Hovering names the nearest game in a flag; clicking opens it; dragging
+    // flips through them. Nothing here announces: it's all aria-hidden.
+    const flag = document.getElementById("strip-flag");
+    let hovered = null;
+    let drag = null; // { id, x, moving, onGame } while a pointer is down
+
+    function nearestColumn(clientX) {
+      const x = clientX - skyline.getBoundingClientRect().left;
+      let best = 0;
+      spots.forEach((s, i) => { if (Math.abs(s.mid - x) < Math.abs(spots[best].mid - x)) best = i; });
+      return best;
+    }
+
+    function showFlag(i) {
+      if (hovered === i) return;
+      if (hovered !== null) columns[hovered].classList.remove("hover");
+      hovered = i;
+      columns[i].classList.add("hover");
+      const g = allGames[i];
+      flag.textContent = optionText(g, fmtDate(g.date, { month: "short", day: "numeric" }));
+      flag.hidden = false;
+      const left = Math.min(Math.max(spots[i].mid - flag.offsetWidth / 2, 0), skyline.clientWidth - flag.offsetWidth);
+      flag.style.left = `${left}px`;
+    }
+
+    function hideFlag() {
+      if (hovered !== null) columns[hovered].classList.remove("hover");
+      hovered = null;
+      flag.hidden = true;
+    }
+
+    // Upcoming games can't be opened. A drag that runs on into them stops at
+    // the last completed game before them, even if it moved too fast to touch
+    // it; one that has only touched upcoming games changes nothing.
+    function scrubTo(i) {
+      if (columns[i].dataset.idx !== undefined) drag.onGame = true;
+      if (!drag.onGame) return;
+      while (i > 0 && columns[i].dataset.idx === undefined) i--;
+      const idx = Number(columns[i].dataset.idx);
+      if (!Number.isNaN(idx) && idx !== lastIdx) show(idx, true);
+    }
+
+    strip.addEventListener("pointerdown", e => {
+      if (e.button !== 0) return;
+      endDropIn();
+      const i = nearestColumn(e.clientX);
+      drag = { id: e.pointerId, x: e.clientX, moving: false, onGame: columns[i].dataset.idx !== undefined };
+      showFlag(i);
+    });
+    strip.addEventListener("pointermove", e => {
+      if (drag && !e.buttons) drag = null; // released somewhere else
+      const i = nearestColumn(e.clientX);
+      showFlag(i);
+      if (!drag || e.pointerId !== drag.id) return;
+      // Capture only once it's clearly sideways, so a swipe can still scroll.
+      if (!drag.moving && Math.abs(e.clientX - drag.x) > 6) {
+        drag.moving = true;
+        strip.setPointerCapture(e.pointerId);
+      }
+      if (drag.moving) scrubTo(i);
+    });
+    strip.addEventListener("pointerup", e => {
+      if (drag && !drag.moving) {
+        const { idx } = columns[nearestColumn(e.clientX)].dataset;
+        if (idx !== undefined && Number(idx) !== lastIdx) show(Number(idx));
+      }
+      drag = null;
+      if (e.pointerType !== "mouse") hideFlag();
+    });
+    strip.addEventListener("pointercancel", () => { drag = null; hideFlag(); });
+    strip.addEventListener("pointerleave", () => { if (!drag?.moving) hideFlag(); });
 
     select.addEventListener("change", () => show(Number(select.value)));
     // Focus stays on the arrow, so say which game it moved to. A change from
@@ -1887,8 +2038,11 @@ document.addEventListener("DOMContentLoaded", () => {
     const announceGame = () => announce(select.selectedOptions[0].textContent);
     prev.addEventListener("click", () => { show(Number(select.value) - 1); announceGame(); });
     next.addEventListener("click", () => { show(Number(select.value) + 1); announceGame(); });
+    measure();
     show(completed.length - 1);
-    return show;
+    new ResizeObserver(measure).observe(strip);
+    // For the chart: a game opened from there shows the finished skyline.
+    return idx => { endDropIn(); show(idx); };
   }
 
   // Show the sticky copy of the headline number once the scoreboard is above
@@ -1910,9 +2064,10 @@ document.addEventListener("DOMContentLoaded", () => {
   // what's below the viewport now is hidden, so nothing on screen blinks.
   // These containers are in the static HTML and never replaced, so the
   // observer can hold on to them. Never the hero, the top bar, the mini
-  // scoreboard, the footer or the live region.
+  // scoreboard, the footer or the live region. Nor the game log, whose
+  // skyline has an entrance of its own.
   const REVEAL_TARGETS = ["#cards", "#streaks", "#halfway", "#next-game",
-    "section.pace", "section.history", "section.gamelog"];
+    "section.pace", "section.history"];
 
   function startReveal() {
     if (reduceMotion.matches || !("IntersectionObserver" in window)) return;
@@ -2343,9 +2498,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const showGame = setupGameLog(games, completed);
     renderPaceChart(games, completed, idx => {
       showGame(idx);
-      const log = document.querySelector(".gamelog");
-      log.classList.remove("pending-reveal"); // never faded while it's looked at
-      log.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.querySelector(".gamelog").scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
     projection = {

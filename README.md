@@ -38,7 +38,10 @@ The page shows:
   with a bar beside each season's points (hidden on phones). The projected
   row's bar shows his banked points and the projected rest, which grows in
   the first time the table scrolls into view
-- A game-by-game log, with a strip of every game coloured by points
+- A game-by-game log under a skyline of the season: a column per game and a
+  block per point, goals in orange and assists in ice blue. Drag across it to
+  flip through his games. The blocks drop into place the first time it
+  scrolls into view (not with reduced motion)
 
 A tab left open keeps up with the hourly data updates: while it's visible, it
 checks `games.json` at most every 10 minutes (and when you come back to it),
