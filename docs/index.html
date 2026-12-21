@@ -424,10 +424,11 @@
   @media (max-width: 339px) { .halfway .hw-note { min-height: calc(4.5em + 11px); } }
   .badge.behind { background: var(--blue-light); }
 
-  /* A matchup card: the Oilers' crest on the left, the opponent's on the
-     right, each lit in its team's colour, with the game and a countdown to
-     puck drop between them. The side columns don't depend on the text, so
-     the Oilers' crest stays put as the arrows step through the schedule. */
+  /* A matchup card: by convention the visitors' crest on the left and the
+     home team's on the right (.home puts the Oilers on the right), each lit
+     in its team's colour, with the game and a countdown to puck drop between
+     them. The side columns don't depend on the text, so the Oilers' crest
+     stays put as the arrows step through games on the same side. */
   .next-game { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 12px; }
   .next-game[hidden] { display: none; }
   .ng-body { position: relative; width: 100%; }
@@ -439,6 +440,8 @@
   .ng-edm, .ng-crest { grid-row: 1 / span 2; }
   .ng-edm { grid-column: 1; }
   .ng-crest { grid-column: 3; }
+  .next-game.home .ng-edm { grid-column: 3; }
+  .next-game.home .ng-crest { grid-column: 1; }
   .ng-text { grid-column: 2; grid-row: 1; }
   .ng-count { grid-column: 2; grid-row: 2; }
   .ng-vs { display: none; }
@@ -448,12 +451,15 @@
      with the middle of the content (the stepper takes 48px below it). */
   .ng-glows { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
   .ng-glow {
-    position: absolute; top: calc(50% - 24px); right: calc(16px + (100% - 64px) / 8);
+    --inset: calc(16px + (100% - 64px) / 8);
+    position: absolute; top: calc(50% - 24px); right: var(--inset);
     width: 320px; height: 320px; transform: translate(50%, -50%); opacity: 0;
     background: radial-gradient(circle closest-side, var(--glow, transparent), transparent);
   }
   .ng-glow.on { opacity: .18; }
-  .ng-glow-edm { --glow: var(--orange); right: auto; left: calc(16px + (100% - 64px) / 8); transform: translate(-50%, -50%); }
+  .ng-glow-edm, .next-game.home .ng-glow-opp { right: auto; left: var(--inset); transform: translate(-50%, -50%); }
+  .next-game.home .ng-glow-edm { left: auto; right: var(--inset); transform: translate(50%, -50%); }
+  .ng-glow-edm { --glow: var(--orange); }
   @media (prefers-reduced-motion: no-preference) { .ng-glow { transition: opacity .3s ease; } }
   @media (max-width: 560px) {
     .ng-content { grid-template-columns: 1fr 28px 1fr; }
@@ -461,8 +467,7 @@
     .ng-vs { display: block; grid-column: 2; grid-row: 1; color: var(--muted); font-family: var(--font-display); font-size: 1.3rem; }
     .ng-text { grid-column: 1 / -1; grid-row: 2; }
     .ng-count { grid-column: 1 / -1; grid-row: 3; }
-    .ng-glow { top: 40px; right: calc(16px + (100% - 92px) / 4); width: 200px; height: 200px; }
-    .ng-glow-edm { right: auto; left: calc(16px + (100% - 92px) / 4); }
+    .ng-glow { --inset: calc(16px + (100% - 92px) / 4); top: 40px; width: 200px; height: 200px; }
   }
   /* The "back to the next game" icon: an anticlockwise arrow, drawn rather
      than a font glyph, since the subset fonts don't have one. */
@@ -900,7 +905,7 @@
     <div class="ng-body">
       <div class="ng-content">
         <span class="ng-logo ng-edm"><img src="logos/EDM_dark.svg" alt="Edmonton Oilers"></span>
-        <span class="ng-vs" id="ng-vs" aria-hidden="true"></span>
+        <span class="ng-vs" aria-hidden="true">@</span>
         <!-- showUpcoming() replaces what's inside these two for each game. -->
         <div class="ng-crest" id="ng-crest"><span class="ng-logo"></span></div>
         <div class="ng-text" id="ng-text">
@@ -1485,15 +1490,22 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     // Only the opponent's crest and the text are swapped, and slide: the
-    // Oilers' crest and glow stay still.
+    // Oilers' crest and glow stay still, unless the game is on the other
+    // side of home/road, when the crest slides too as it changes sides.
     const token = ++upcomingSwapToken;
+    const card = document.getElementById("next-game");
     const crest = document.getElementById("ng-crest");
     const text = document.getElementById("ng-text");
-    const moving = () => [crest.firstElementChild, text.firstElementChild];
+    const edm = card.querySelector(".ng-edm");
+    const flips = card.classList.contains("home") !== g.home_game;
+    const moving = () => [crest.firstElementChild, text.firstElementChild, ...(flips ? [edm] : [])];
     const put = () => {
+      card.classList.toggle("home", g.home_game);
+      // Unlike the others, the Oilers' crest isn't replaced, so drop its
+      // fade-out (filled forwards) or it would stay hidden.
+      for (const a of edm.getAnimations()) a.cancel();
       crest.innerHTML = `<span class="ng-logo logo-box loading">${logoPicture(g.opponent_abbrev, g.opponent_full)}</span>`;
       text.innerHTML = html;
-      document.getElementById("ng-vs").textContent = g.home_game ? "vs" : "@";
       setOppGlow(TEAM_COLORS[g.opponent_abbrev] ?? "var(--blue-light)");
       watchLogos(crest);
     };
