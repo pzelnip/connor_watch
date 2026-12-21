@@ -15,6 +15,9 @@ The page shows:
   It sweeps up on load (not with reduced motion)
 - Where that total would rank among the best seasons in NHL history, and the
   per-game pace he needs to reach 200 next to his actual pace
+- A "What if?" slider: pick a points-per-game pace for the rest of the season
+  and the dial, total and ranking follow, with the goal lamp lighting up at
+  200. The rest of the page keeps to the real projection
 - For a returning visitor, after new games: the projection counts up (or
   down) from what they saw last time, with a line saying what changed since
   their last visit

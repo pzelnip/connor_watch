@@ -13,6 +13,12 @@ const Core = (() => {
     return current + (gp ? current / gp : 0) * remaining;
   }
 
+  // The hero's "what if": his final total if he scores `rate` points in each
+  // remaining game.
+  function whatIfTotal(points, remaining, rate) {
+    return Math.round(points + rate * remaining);
+  }
+
   // The same projection as it stood after the first `n` completed games.
   // The chart and the game log use it to label each game's "pace after".
   function projectAt(games, n) {
@@ -383,7 +389,7 @@ const Core = (() => {
 
   return {
     plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText,
-    visitDelta, seasonRankText,
+    visitDelta, seasonRankText, whatIfTotal,
     resultText, optionText, tooltipLine,
     localGameDay, isOtherDay, whenText, fmtDay, dueForCheck,
     seasonLabel, TEAMS, KEYS, enrichGames, computeStreaks, bestPerPlayer, rankRows, halfwayStats,

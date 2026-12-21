@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
-const { plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText, seasonLabel, dueForCheck } = require("../../docs/core.js");
+const { plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText, seasonLabel, dueForCheck, whatIfTotal } = require("../../docs/core.js");
 
 // Shared with tests/test_prerender.py, so core.js and prerender.py are checked
 // against the same expected numbers and text.
@@ -87,6 +87,18 @@ test("projectSplit always adds up, with no negative assists", () => {
       cases++;
     }
   assert.ok(cases > 1000);
+});
+
+test("whatIfTotal: 82 points with 45 games left", () => {
+  assert.equal(whatIfTotal(82, 45, 2.62), 200);
+  assert.equal(whatIfTotal(82, 45, 2.61), 199);
+  assert.equal(whatIfTotal(82, 45, 2.96), 215);
+  // At his exact rate it's the hero's own projection.
+  assert.equal(whatIfTotal(82, 45, 82 / 39), projectSplit(26, 56, 39, 45).pts);
+});
+
+test("whatIfTotal with no games remaining is the current total", () => {
+  assert.equal(whatIfTotal(150, 0, 3.5), 150);
 });
 
 const chase = (points, projPoints, remaining, perGame) =>

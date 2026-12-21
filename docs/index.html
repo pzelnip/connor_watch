@@ -241,6 +241,71 @@
     font-weight: 700; color: var(--white); text-wrap: balance;
   }
   @media (max-width: 540px) { .hero-rank { min-height: 2.8em; } }
+
+  /* The "What if?" slider (setupWhatIf). In the static HTML, disabled until
+     data arrives, so its space is held from the first paint. */
+  .whatif { max-width: 440px; margin: 0 auto 10px; }
+  .whatif[hidden] { display: none; }
+  .wi-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: .88rem; text-align: left; }
+  .wi-head label { color: var(--text); font-weight: 600; }
+  .wi-reset {
+    flex: none; padding: 4px 0; border: 0; background: none; cursor: pointer; visibility: hidden;
+    font: 600 .85rem var(--font-body); color: var(--orange-hot); text-decoration: underline; text-underline-offset: 3px;
+  }
+  .whatif-on .wi-reset { visibility: visible; }
+  .whatif input {
+    -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 0;
+    background: none; cursor: pointer; touch-action: pan-y; /* a vertical swipe still scrolls */
+  }
+  .whatif input:disabled { opacity: .5; cursor: default; }
+  .whatif input::-webkit-slider-runnable-track {
+    box-sizing: border-box; height: 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--blue-deep);
+  }
+  .whatif input::-moz-range-track {
+    box-sizing: border-box; height: 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--blue-deep);
+  }
+  /* The margin centres it on the track: (4px inside the borders - 28px) / 2. */
+  .whatif input::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 28px; height: 28px; margin-top: -12px;
+    border: 4px solid var(--orange); border-radius: 50%; background: var(--white);
+  }
+  .whatif input::-moz-range-thumb {
+    box-sizing: border-box; width: 28px; height: 28px;
+    border: 4px solid var(--orange); border-radius: 50%; background: var(--white);
+  }
+  .whatif input:enabled:active::-webkit-slider-thumb { transform: scale(1.12); }
+  .whatif input:enabled:active::-moz-range-thumb { transform: scale(1.12); }
+  /* --f is how far along the thumb's travel a mark is, from 0 to 1. */
+  .wi-marks { position: relative; height: 1.9rem; margin-top: -8px; color: var(--muted); font-size: .78rem; line-height: 1.2; }
+  .wi-marks span {
+    position: absolute; top: 0; left: calc(14px + (100% - 28px) * var(--f)); transform: translateX(-50%);
+    padding-top: 9px; white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .wi-marks span::before {
+    content: ""; position: absolute; top: 0; left: 50%; width: 2px; height: 7px; margin-left: -1px; background: var(--ice-soft);
+  }
+
+  /* Away from his real pace, the dial shows a hypothetical: a hotter orange,
+     and a white tick left behind at the real projection. */
+  .whatif-on .big { color: var(--orange-hot); }
+  .whatif-on #dial-proj { stroke: var(--orange-hot); }
+  #dial-ghost { stroke: var(--white); stroke-width: 3; visibility: hidden; }
+  .whatif-on #dial-ghost { visibility: visible; }
+  /* The payoff: past a milestone its label stays lit and the lamp rests brighter. */
+  .dial-mark text { transform-box: fill-box; transform-origin: left center; }
+  .dial-wrap.at-goal #mark-200 text, .dial-wrap.at-goal #mark-200 .n,
+  .dial-wrap.past-record #mark-215 text, .dial-wrap.past-record #mark-215 .n { fill: var(--orange-hot); }
+  .dial-wrap.ready.at-goal .dial-lamp { opacity: .5; }
+  .dial-wrap.ready.past-record .dial-lamp { opacity: .7; }
+  /* One pulse of the thumb after the dial has settled, to say it can be dragged. */
+  @media (prefers-reduced-motion: no-preference) {
+    .whatif.hint input::-webkit-slider-thumb { animation: thumb-hint .9s ease-out 2.6s; }
+    .whatif.hint input::-moz-range-thumb { animation: thumb-hint .9s ease-out 2.6s; }
+    @keyframes thumb-hint {
+      from { box-shadow: 0 0 0 0 rgba(255, 122, 46, .7); }
+      to { box-shadow: 0 0 0 10px rgba(255, 122, 46, 0); }
+    }
+  }
   .sb-sub { color: var(--muted); font-size: .92rem; margin: 0 0 14px; text-wrap: balance; }
   /* "Since your last visit": filled in by main() for a returning visitor
      after new games. Its line is reserved from the first paint, two lines
@@ -707,10 +772,11 @@
             <path id="dial-proj" pathLength="230" d="M57.1,272.5A165,165 0 1 1 342.9,272.5" />
             <path id="dial-bank" pathLength="230" d="M57.1,272.5A165,165 0 1 1 342.9,272.5" />
             <g class="dial-mark"><line x1="297.6" y1="72.2" x2="312.9" y2="53.7" /><text x="320" y="34"><tspan class="n">153</tspan><tspan x="320" dy="1.1em">career best</tspan></text></g>
-            <g class="dial-mark"><line x1="353" y1="186.5" x2="377" y2="186" /><text x="384" y="183"><tspan class="n">200</tspan><tspan x="384" dy="1.1em">the goal</tspan></text></g>
-            <g class="dial-mark"><line x1="348.2" y1="227.9" x2="371.5" y2="233.9" /><text x="382" y="234"><tspan class="n">215</tspan><tspan x="382" dy="1.1em">Gretzky</tspan></text></g>
-            <!-- Moved to the dial's centre, so rotating the puck about the origin runs it along the arc. -->
-            <g transform="translate(200 190)"><circle id="dial-puck" cx="-142.9" cy="82.5" r="9" /></g>
+            <g class="dial-mark" id="mark-200"><line x1="353" y1="186.5" x2="377" y2="186" /><text x="384" y="183"><tspan class="n">200</tspan><tspan x="384" dy="1.1em">the goal</tspan></text></g>
+            <g class="dial-mark" id="mark-215"><line x1="348.2" y1="227.9" x2="371.5" y2="233.9" /><text x="382" y="234"><tspan class="n">215</tspan><tspan x="382" dy="1.1em">Gretzky</tspan></text></g>
+            <!-- Moved to the dial's centre, so rotating the puck about the origin runs it along the arc.
+                 The ghost tick marks the real projection during a what-if. -->
+            <g transform="translate(200 190)"><line id="dial-ghost" x1="-132.5" y1="76.5" x2="-153.3" y2="88.5" /><circle id="dial-puck" cx="-142.9" cy="82.5" r="9" /></g>
           </svg>
         </div>
         <div class="dial-num">
@@ -719,6 +785,14 @@
         </div>
       </div>
       <p class="hero-rank" id="hero-rank"></p>
+      <div class="whatif" id="whatif-row">
+        <div class="wi-head">
+          <label for="whatif">What if he scores this much from here?</label>
+          <button type="button" class="wi-reset" id="whatif-reset">Back to his pace</button>
+        </div>
+        <input type="range" id="whatif" min="1" max="3.5" step="0.01" value="2.25" disabled>
+        <div class="wi-marks" id="whatif-marks" aria-hidden="true"></div>
+      </div>
       <div class="sb-sub" id="hero-note"></div>
       <p class="sb-delta" id="visit-delta"></p>
       <div class="goal-caption">
@@ -864,7 +938,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Pure helpers from core.js (shared with the Node tests).
   const {
     plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText, resultText,
-    visitDelta, seasonRankText,
+    visitDelta, seasonRankText, whatIfTotal,
     optionText, tooltipLine, whenText, fmtDay, localGameDay, isOtherDay, dueForCheck,
     seasonLabel, enrichGames, computeStreaks, rankRows, halfwayStats,
   } = Core;
@@ -1053,6 +1127,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // is nothing to fill them with (games.json didn't load, or the season hasn't
   // started), clear them rather than leave dashes on the page.
   function clearPlaceholders() {
+    document.getElementById("whatif-row").hidden = true;
     document.getElementById("cards").replaceChildren();
     document.getElementById("streaks").replaceChildren();
     document.getElementById("halfway").hidden = true;
@@ -1756,6 +1831,175 @@ document.addEventListener("DOMContentLoaded", () => {
     }));
   }
 
+  // ---- What if? ----
+
+  // The slider under the dial: pick a pace for the remaining games and the
+  // dial, number and rank line follow. Everything else on the page keeps to
+  // the real projection. stopCount stops a returning visitor's count-up.
+  function setupWhatIf({ points, remaining, perGame, projPoints, stopCount }) {
+    const row = document.getElementById("whatif-row");
+    if (!remaining) { row.hidden = true; return; }
+    const input = document.getElementById("whatif");
+    const marks = document.getElementById("whatif-marks");
+    const wrap = document.getElementById("dial-wrap");
+    const lamp = document.getElementById("dial-lamp");
+    const historyPts = HISTORY.map(r => r.pts);
+
+    const min = Math.min(1, Math.floor(perGame));
+    const max = Math.max(3.5, Math.ceil(perGame) + 0.5);
+    // The slider only holds two decimals, so his real pace is a state of its
+    // own: rate is null there, and the total is projPoints itself.
+    const pace = Number(perGame.toFixed(2));
+    let rate = null;
+    let lastTotal = projPoints;
+    let pointer = false; // a pointer is moving the slider
+    let easing = null;   // the frame of a "back to his pace" in progress
+
+    input.min = min;
+    input.max = max;
+    input.value = pace.toFixed(2);
+    input.disabled = false;
+    document.getElementById("dial-ghost").style.transform =
+      `rotate(${(240 * Math.min(projPoints, DIAL_MAX) / DIAL_MAX).toFixed(3)}deg)`;
+
+    // The lamp fires and the milestone's label pops when the total crosses
+    // it. At most once a second, however fast someone scrubs: well under the
+    // three flashes a second of WCAG 2.3.1.
+    let lastFlash = -Infinity;
+    function flash(markIds) {
+      if (reduceMotion.matches || performance.now() - lastFlash < 1000) return;
+      lastFlash = performance.now();
+      // No opacity in the last keyframe: it ends at the lamp's resting CSS value.
+      lamp.animate([{ opacity: .3 }, { opacity: 1, offset: .4 }, {}], { duration: 700, easing: "ease-out" });
+      for (const id of markIds) {
+        document.querySelector(`#${id} text`).animate(
+          [{ transform: "scale(1)" }, { transform: "scale(1.25)" }, { transform: "scale(1)" }],
+          { duration: 400, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)" });
+      }
+    }
+
+    function markMilestones(total) {
+      wrap.classList.toggle("at-goal", total >= 200);
+      wrap.classList.toggle("past-record", total > 215);
+      const crossed = [];
+      if (lastTotal < 200 && total >= 200) crossed.push("mark-200");
+      if (lastTotal <= 215 && total > 215) crossed.push("mark-215");
+      if (crossed.length) flash(crossed);
+      lastTotal = total;
+    }
+
+    function setValueText(total) {
+      input.setAttribute("aria-valuetext", rate === null
+        ? `His current pace, ${perGame.toFixed(2)} points per game, finishing with ${total}`
+        : `${rate.toFixed(2)} points per game, finishing with ${total}`);
+    }
+
+    function apply(next, quiet = false) {
+      rate = next;
+      const away = rate !== null;
+      const total = away ? whatIfTotal(points, remaining, rate) : projPoints;
+      document.querySelector(".scoreboard").classList.toggle("whatif-on", away);
+      document.getElementById("proj-label").textContent =
+        away ? `If he scores ${rate.toFixed(2)} a game` : "Projected points";
+      document.getElementById("proj-points").textContent = total;
+      document.getElementById("hero-rank").textContent = seasonRankText(total, historyPts, false);
+      document.getElementById("goal-proj-label").textContent = away ? `${total} what if` : `${total} projected`;
+      setDial(points, total, false);
+      markMilestones(total);
+      if (!quiet) setValueText(total);
+    }
+
+    // The visitor has taken over: stop anything still moving the number.
+    function takeOver() {
+      stopCount?.();
+      cancelAnimationFrame(easing);
+      row.classList.remove("hint");
+    }
+
+    input.addEventListener("pointerdown", () => { pointer = true; row.classList.remove("hint"); });
+    input.addEventListener("pointercancel", () => { pointer = false; });
+    // Near his pace a pointer snaps to it. Other input (a screen reader's own
+    // steps, Home and End) has to match it exactly, or 0.01 steps would never
+    // get away from it.
+    input.addEventListener("input", () => {
+      takeOver();
+      const r = Number(input.value);
+      const atPace = pointer ? Math.abs(r - perGame) <= 0.03 : r === pace;
+      apply(atPace ? null : r);
+    });
+    // On release, line the thumb up with the pace it snapped to.
+    input.addEventListener("change", () => {
+      if (pointer && rate === null) input.value = pace.toFixed(2);
+      pointer = false;
+    });
+
+    // Bigger steps than the slider's own 0.01, which preventDefault() stops.
+    const STEPS = {
+      ArrowRight: 0.05, ArrowUp: 0.05, ArrowLeft: -0.05, ArrowDown: -0.05, PageUp: 0.25, PageDown: -0.25,
+    };
+    input.addEventListener("keydown", e => {
+      pointer = false;
+      const step = STEPS[e.key];
+      if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      takeOver();
+      const r = Number(Math.min(Math.max((rate ?? pace) + step, min), max).toFixed(2));
+      input.value = r.toFixed(2);
+      apply(r === pace ? null : r);
+    });
+
+    document.getElementById("whatif-reset").addEventListener("click", () => {
+      takeOver();
+      input.focus({ preventScroll: true }); // before the button hides
+      const finish = () => { input.value = pace.toFixed(2); apply(null); };
+      if (rate === null || reduceMotion.matches) { finish(); return; }
+      const from = rate;
+      let t0 = null;
+      const step = now => {
+        t0 ??= now;
+        const t = Math.min((now - t0) / 450, 1);
+        if (t >= 1) { finish(); return; }
+        const r = from + (perGame - from) * (1 - (1 - t) ** 3);
+        input.value = r.toFixed(2);
+        apply(r, true); // screen readers hear only where it ends up
+        easing = requestAnimationFrame(step);
+      };
+      easing = requestAnimationFrame(step);
+    });
+
+    // Marks under the track: his pace, and the pace that reaches each
+    // milestone. A label within 44px of an earlier one is dropped, leaving
+    // its tick.
+    const needed = goal => (goal - points) / remaining;
+    const stops = [
+      { rate: perGame, text: "His pace" },
+      ...[200, 215].filter(goal => points < goal).map(goal => ({ rate: needed(goal), text: String(goal) })),
+    ].filter(s => s.rate >= min && s.rate <= max);
+    function drawMarks() {
+      const travel = marks.clientWidth - 28;
+      const labelled = [];
+      marks.replaceChildren(...stops.map(s => {
+        const f = (s.rate - min) / (max - min);
+        const el = document.createElement("span");
+        el.style.setProperty("--f", f.toFixed(4));
+        if (labelled.every(x => Math.abs(x - f * travel) >= 44)) {
+          el.textContent = s.text;
+          labelled.push(f * travel);
+        }
+        return el;
+      }));
+    }
+    drawMarks();
+    let marksWidth = marks.clientWidth;
+    new ResizeObserver(() => {
+      if (marks.clientWidth !== marksWidth) { marksWidth = marks.clientWidth; drawMarks(); }
+    }).observe(marks);
+
+    markMilestones(projPoints);
+    setValueText(projPoints);
+    if (!reduceMotion.matches) row.classList.add("hint");
+  }
+
   // ---- Since your last visit ----
 
   // One small localStorage entry: what the hero showed last time, as
@@ -1792,19 +2036,21 @@ document.addEventListener("DOMContentLoaded", () => {
   // Count el's number from `from` up (or down) to `to` in whole steps, with
   // an ease-out over about 900ms. It writes `from` and starts the loop in
   // the same task, so no frame shows `to` before the reset; only the last
-  // frame writes `to`.
+  // frame writes `to`. Returns a function that stops it where it is.
   function animateNumber(el, from, to, ms = 900) {
     el.textContent = from;
     let t0 = null;
+    let frame;
     const step = now => {
       t0 ??= now;
       const t = Math.min((now - t0) / ms, 1);
       if (t >= 1) { el.textContent = to; return; }
       const eased = 1 - (1 - t) ** 3;
       el.textContent = Math.round(from + (to - from) * eased);
-      requestAnimationFrame(step);
+      frame = requestAnimationFrame(step);
     };
-    requestAnimationFrame(step);
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
   }
 
   // ---- Fresh data for a tab left open ----
@@ -1911,8 +2157,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const heroNum = document.getElementById("proj-points");
     // The prerendered number paints first. Count up only for a returning
     // visitor whose projection changed; otherwise just write it.
+    let stopCount;
     if (delta && delta.from !== projPoints && !reduceMotion.matches) {
-      animateNumber(heroNum, delta.from, projPoints);
+      stopCount = animateNumber(heroNum, delta.from, projPoints);
     } else {
       heroNum.textContent = projPoints;
     }
@@ -1939,6 +2186,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("goal-label").textContent = `${points} banked`;
     document.getElementById("goal-proj-label").textContent = `${projPoints} projected`;
     setDial(points, projPoints, !reduceMotion.matches);
+    setupWhatIf({ points, remaining, perGame, projPoints, stopCount });
 
     // The same numbers, kept in view once the hero scrolls away.
     document.getElementById("mini-num").textContent = projPoints;
