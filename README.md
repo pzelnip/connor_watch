@@ -145,7 +145,8 @@ a temporary directory and writes `lighthouse-reports/NAME.json` and `.html`.
 the site as it was at each commit that changed it, with that commit's own
 `games.json` and its clock set to the commit's date. Commits that only change
 `games.json`, or touch nothing the site serves, are skipped, and of the rest
-it shows every third (`--every N` to change that), crossfading between them.
+it shows every third (`--every N` to change that), captioned with a version
+number and the commit date, crossfading between them.
 It needs uv, which fetches Playwright, Chromium and ffmpeg into its cache.
 Screenshots are cached in `.timelapse/shots/`, so a rerun only captures new
 commits (pass `--recapture` to the script to redo them all).

@@ -8,7 +8,8 @@
 For every first-parent commit that changed the served site (not just
 games.json, and not an "update game data" commit), it serves that commit's
 copy of the site with its own games.json, takes a full-page screenshot, and
-then renders an MP4 that scrolls through the versions in turn, crossfading
+then renders an MP4 that scrolls through the versions in turn, each
+captioned with its number (v1, v2, ...) and commit date, crossfading
 between them. Neighbouring versions often look alike, so it shows only every
 third one (--every N to change that; the latest is always shown).
 
@@ -39,9 +40,14 @@ SHOTS = os.path.join(CACHE, "shots")
 WIDTH, HEIGHT = 1920, 1080
 FPS = 30
 HOLD_TOP = 1.2
-SCROLL = 6.0
+SCROLL = 4.0
 HOLD_BOTTOM = 0.8
 FADE = 0.8
+# Each version is captioned with its number in the video and its commit
+# date, in the site's own condensed face (or Pillow's default without it).
+CAPTION_FONT = os.path.join(ROOT, "docs", "fonts", "barlow-condensed-700.woff2")
+CAPTION_SIZE = 46
+CAPTION_ACCENT = (255, 106, 19)
 # Most neighbouring versions look alike, so by default the video shows every
 # EVERY-th one (always with the first and the last).
 EVERY = 3
@@ -215,6 +221,39 @@ def frames_for(path):
         yield img.crop((0, top, WIDTH, top + HEIGHT))
 
 
+def caption_text(number, date):
+    """The caption for the number-th version shown, committed at ISO `date`."""
+    day = dt.datetime.fromisoformat(date)
+    return f"v{number}", f"{day:%b} {day.day}, {day.year}"
+
+
+def caption_overlay(number, date):
+    """A transparent frame-sized image with the version's caption on it."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    try:
+        font = ImageFont.truetype(CAPTION_FONT, CAPTION_SIZE)
+    except OSError:
+        font = ImageFont.load_default(CAPTION_SIZE)
+    version, day = caption_text(number, date)
+    gap, pad_x, pad_y, margin = 18, 30, 16, 40
+    draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+    v_box = draw.textbbox((0, 0), version, font=font)
+    d_box = draw.textbbox((0, 0), day, font=font)
+    text_w = v_box[2] + gap + d_box[2]
+    text_h = max(v_box[3], d_box[3])
+    overlay = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    left, bottom = margin, HEIGHT - margin
+    top = bottom - text_h - 2 * pad_y
+    draw.rounded_rectangle((left, top, left + text_w + 2 * pad_x, bottom),
+                           radius=(bottom - top) // 2, fill=(8, 18, 40, 215))
+    draw.text((left + pad_x, top + pad_y), version, font=font, fill=CAPTION_ACCENT)
+    draw.text((left + pad_x + v_box[2] + gap, top + pad_y), day, font=font,
+              fill=(255, 255, 255))
+    return overlay
+
+
 def render(commits, out):
     import imageio_ffmpeg
 
@@ -226,8 +265,14 @@ def render(commits, out):
 
     writer.send(None)
     last = None
-    for sha, _, _ in commits:
-        frames = frames_for(shot_path(sha))
+    for number, (sha, date, _) in enumerate(commits, 1):
+        overlay = caption_overlay(number, date)
+
+        def captioned(frame, overlay=overlay):
+            frame.paste(overlay, (0, 0), overlay)
+            return frame
+
+        frames = (captioned(f) for f in frames_for(shot_path(sha)))
         first = next(frames)
         if last is not None:
             steps = round(FADE * FPS)

@@ -50,5 +50,15 @@ class SampleTest(unittest.TestCase):
         self.assertEqual(timelapse.sample([], 3), [])
 
 
+class CaptionTest(unittest.TestCase):
+    def test_version_number_and_commit_date(self):
+        self.assertEqual(timelapse.caption_text(1, "2026-11-16T20:05:00-08:00"),
+                         ("v1", "Nov 16, 2026"))
+
+    def test_day_has_no_leading_zero(self):
+        self.assertEqual(timelapse.caption_text(12, "2026-12-07T09:00:00-08:00"),
+                         ("v12", "Dec 7, 2026"))
+
+
 if __name__ == "__main__":
     unittest.main()
