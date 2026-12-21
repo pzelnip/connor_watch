@@ -8,7 +8,9 @@
 For every first-parent commit that changed the served site (not just
 games.json, and not an "update game data" commit), it serves that commit's
 copy of the site with its own games.json, takes a full-page screenshot, and
-then renders an MP4 that scrolls through each version in turn.
+then renders an MP4 that scrolls through the versions in turn, crossfading
+between them. Neighbouring versions often look alike, so it shows only every
+third one (--every N to change that; the latest is always shown).
 
 Screenshots are cached in .timelapse/shots/<sha>.png, so a rerun only
 captures commits it hasn't seen and then re-renders the whole video. Pass
@@ -31,12 +33,18 @@ CACHE = os.path.join(ROOT, ".timelapse")
 SHOTS = os.path.join(CACHE, "shots")
 
 # Video shape and timing. Each commit gets HOLD_TOP + SCROLL + HOLD_BOTTOM
-# seconds, whatever its page's length, so a long page scrolls faster.
+# seconds, whatever its page's length, so a long page scrolls faster. FADE
+# seconds of crossfade, from the bottom of one version to the top of the
+# next, go between them.
 WIDTH, HEIGHT = 1920, 1080
 FPS = 30
-HOLD_TOP = 0.6
-SCROLL = 2.5
-HOLD_BOTTOM = 0.4
+HOLD_TOP = 1.2
+SCROLL = 6.0
+HOLD_BOTTOM = 0.8
+FADE = 0.8
+# Most neighbouring versions look alike, so by default the video shows every
+# EVERY-th one (always with the first and the last).
+EVERY = 3
 
 # The browser viewport. At SCALE it's WIDTH x HEIGHT device pixels.
 VIEWPORT = {"width": 1280, "height": 720}
@@ -67,6 +75,14 @@ def wanted(subject, changed_files):
     if DATA_SUBJECT.search(subject):
         return False
     return any(is_site_file(p) for p in changed_files)
+
+
+def sample(commits, every):
+    """Every `every`-th commit, from the first, always ending with the last."""
+    picked = commits[::every]
+    if commits and picked[-1] != commits[-1]:
+        picked.append(commits[-1])
+    return picked
 
 
 def git(*args, binary=False):
@@ -118,7 +134,7 @@ def capture(commits, recapture):
     """Take a screenshot of each commit that doesn't have one cached."""
     todo = [c for c in commits
             if recapture or not os.path.exists(shot_path(c[0]))]
-    print(f"{len(commits)} commits, {len(todo)} to capture")
+    print(f"{len(todo)} to capture")
     if not todo:
         return
     from playwright.sync_api import sync_playwright
@@ -180,7 +196,7 @@ def ease(t):
 
 
 def frames_for(path):
-    """Yield the frames, as RGB bytes, that scroll through one screenshot."""
+    """Yield the frames, as images, that scroll through one screenshot."""
     from PIL import Image
 
     img = Image.open(path).convert("RGB")
@@ -196,7 +212,7 @@ def frames_for(path):
     tops += [round(travel * ease(i / (steps - 1))) for i in range(steps)]
     tops += [travel] * round(HOLD_BOTTOM * FPS)
     for top in tops:
-        yield img.crop((0, top, WIDTH, top + HEIGHT)).tobytes()
+        yield img.crop((0, top, WIDTH, top + HEIGHT))
 
 
 def render(commits, out):
@@ -206,12 +222,24 @@ def render(commits, out):
     writer = imageio_ffmpeg.write_frames(
         out, (WIDTH, HEIGHT), fps=FPS, codec="libx264", pix_fmt_out="yuv420p",
         output_params=["-crf", "20"], macro_block_size=8)
+    from PIL import Image
+
     writer.send(None)
+    last = None
     for sha, _, _ in commits:
-        for frame in frames_for(shot_path(sha)):
-            writer.send(frame)
+        frames = frames_for(shot_path(sha))
+        first = next(frames)
+        if last is not None:
+            steps = round(FADE * FPS)
+            for i in range(1, steps + 1):
+                alpha = ease(i / (steps + 1))
+                writer.send(Image.blend(last, first, alpha).tobytes())
+        writer.send(first.tobytes())
+        for frame in frames:
+            writer.send(frame.tobytes())
+            last = frame
     writer.close()
-    seconds = len(commits) * (HOLD_TOP + SCROLL + HOLD_BOTTOM)
+    seconds = len(commits) * (HOLD_TOP + SCROLL + HOLD_BOTTOM) + (len(commits) - 1) * FADE
     print(f"Wrote {out} ({len(commits)} commits, about {seconds:.0f} s)")
 
 
@@ -223,9 +251,14 @@ def main():
                         help="the commit to end at (default: %(default)s)")
     parser.add_argument("--recapture", action="store_true",
                         help="take every screenshot again, ignoring the cache")
+    parser.add_argument("--every", type=int, default=EVERY,
+                        help="show every N-th changed version, plus the last "
+                             "(default: %(default)s; 1 shows them all)")
     args = parser.parse_args()
 
-    commits = select_commits(args.ref)
+    changed = select_commits(args.ref)
+    commits = sample(changed, max(args.every, 1))
+    print(f"{len(changed)} versions changed the site; showing {len(commits)}:")
     for sha, date, subject in commits:
         print(f"  {sha[:7]} {date[:10]} {subject}")
     capture(commits, args.recapture)

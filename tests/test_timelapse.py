@@ -36,5 +36,19 @@ class WantedTest(unittest.TestCase):
         self.assertTrue(timelapse.wanted("Refactor", ["scrape.py", "docs/index.html"]))
 
 
+class SampleTest(unittest.TestCase):
+    def test_takes_every_nth_from_the_first(self):
+        self.assertEqual(timelapse.sample(list(range(7)), 3), [0, 3, 6])
+
+    def test_always_ends_with_the_last(self):
+        self.assertEqual(timelapse.sample(list(range(8)), 3), [0, 3, 6, 7])
+
+    def test_every_one_keeps_them_all(self):
+        self.assertEqual(timelapse.sample(list(range(4)), 1), [0, 1, 2, 3])
+
+    def test_empty(self):
+        self.assertEqual(timelapse.sample([], 3), [])
+
+
 if __name__ == "__main__":
     unittest.main()
