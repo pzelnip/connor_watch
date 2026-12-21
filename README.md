@@ -24,8 +24,9 @@ The page shows:
 - A sticky copy of the projection that stays in view once the hero scrolls away
 - Current and best point streaks. A current streak of 5 games or more glows,
   with a shimmering number and an "On fire" badge
-- The Oilers' next game, with arrows to step through the rest of the schedule
-  and a button to jump back to the next game
+- The Oilers' next game as a matchup card: both crests, each lit in its
+  team's colour, and a live countdown to puck drop, with arrows to step
+  through the rest of the schedule and a button to jump back to the next game
 - His actual point total at the halfway mark (game 42), once it's reached
 - A chart of the projection after each game, with a per-game result strip beneath it
   and a fainter line for the same projection through his 153-point 2022–23

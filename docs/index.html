@@ -424,32 +424,69 @@
   @media (max-width: 339px) { .halfway .hw-note { min-height: calc(4.5em + 11px); } }
   .badge.behind { background: var(--blue-light); }
 
-  .next-game { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+  /* A matchup card: the Oilers' crest on the left, the opponent's on the
+     right, each lit in its team's colour, with the game and a countdown to
+     puck drop between them. The side columns don't depend on the text, so
+     the Oilers' crest stays put as the arrows step through the schedule. */
+  .next-game { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 12px; }
   .next-game[hidden] { display: none; }
-  .ng-body { flex: 1; min-width: 0; overflow: hidden; }
-  .ng-content { display: flex; align-items: center; gap: 14px; min-width: 0; }
-  .ng-nav { flex: none; }
+  .ng-body { position: relative; width: 100%; }
+  .ng-body.resizing { overflow: hidden; } /* only while its height animates: it would clip the pill's tooltip */
+  .ng-content {
+    display: grid; grid-template-columns: minmax(108px, 1fr) minmax(0, 2fr) minmax(108px, 1fr);
+    gap: 12px 16px; align-items: center; justify-items: center; text-align: center;
+  }
+  .ng-edm, .ng-crest { grid-row: 1 / span 2; }
+  .ng-edm { grid-column: 1; }
+  .ng-crest { grid-column: 3; }
+  .ng-text { grid-column: 2; grid-row: 1; }
+  .ng-count { grid-column: 2; grid-row: 2; }
+  .ng-vs { display: none; }
+  .ng-nav { position: relative; flex: none; }
+  /* The glows are clipped to the card in a layer of their own. Each is
+     centred on its crest: half a side column in from the edge, and level
+     with the middle of the content (the stepper takes 48px below it). */
+  .ng-glows { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+  .ng-glow {
+    position: absolute; top: calc(50% - 24px); right: calc(16px + (100% - 64px) / 8);
+    width: 320px; height: 320px; transform: translate(50%, -50%); opacity: 0;
+    background: radial-gradient(circle closest-side, var(--glow, transparent), transparent);
+  }
+  .ng-glow.on { opacity: .18; }
+  .ng-glow-edm { --glow: var(--orange); right: auto; left: calc(16px + (100% - 64px) / 8); transform: translate(-50%, -50%); }
+  @media (prefers-reduced-motion: no-preference) { .ng-glow { transition: opacity .3s ease; } }
+  @media (max-width: 560px) {
+    .ng-content { grid-template-columns: 1fr 28px 1fr; }
+    .ng-edm, .ng-crest { grid-row: 1; }
+    .ng-vs { display: block; grid-column: 2; grid-row: 1; color: var(--muted); font-family: var(--font-display); font-size: 1.3rem; }
+    .ng-text { grid-column: 1 / -1; grid-row: 2; }
+    .ng-count { grid-column: 1 / -1; grid-row: 3; }
+    .ng-glow { top: 40px; right: calc(16px + (100% - 92px) / 4); width: 200px; height: 200px; }
+    .ng-glow-edm { right: auto; left: calc(16px + (100% - 92px) / 4); }
+  }
   /* The "back to the next game" icon: an anticlockwise arrow, drawn rather
      than a font glyph, since the subset fonts don't have one. */
   .ng-home svg {
     display: block; margin: auto; fill: none; stroke: currentColor;
     stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
   }
-  /* On narrow screens the arrows that step through upcoming games get a row
-     of their own, so the opponent's name keeps the width. */
-  @media (max-width: 559px) {
-    .next-game { flex-wrap: wrap; row-gap: 10px; }
-    .ng-body { flex-basis: 100%; }
-    .ng-nav { margin-left: auto; }
+  .next-game img, .next-game .ng-logo { display: block; width: 108px; height: 72px; }
+  @media (max-width: 560px) { .next-game img, .next-game .ng-logo { width: 72px; height: 48px; } }
+  /* The countdown. For any game but the next one it's hidden but keeps its
+     space, so stepping doesn't change the card's height. */
+  .ng-count { display: grid; justify-items: center; align-items: center; }
+  .ng-count.off { visibility: hidden; }
+  .ng-tiles, .ng-dropped { grid-area: 1 / 1; }
+  .ng-tiles { display: flex; gap: 6px; }
+  .ng-tiles.gone { visibility: hidden; }
+  .ng-tile { min-width: 52px; padding: 6px 4px; border-radius: 8px; background: var(--blue-deep); }
+  .ng-tile .v { font-family: var(--font-display); font-size: 1.9rem; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .ng-tile .k { color: var(--muted); font-size: .72rem; line-height: 1.3; text-transform: uppercase; letter-spacing: .06em; }
+  .ng-dropped {
+    padding: 10px 18px; border-radius: 8px; background: var(--blue-deep); color: var(--orange-hot);
+    font-family: var(--font-display); font-size: 1.5rem; line-height: 1.1; letter-spacing: .04em;
   }
-  /* index.html shows a placeholder card until showUpcoming() fills it in.
-     On phones a long team name and the date line can wrap, so reserve the
-     tallest the card's game details get at each width. */
-  @media (max-width: 439px) { .ng-body { min-height: 5.85rem; } }
-  @media (max-width: 409px) { .ng-body { min-height: 7.15rem; } }
-  @media (max-width: 364px) { .ng-body { min-height: 10rem; } }
-  @media (max-width: 334px) { .ng-body { min-height: 13rem; } }
-  .next-game img, .next-game .ng-logo { display: block; flex: none; width: 54px; height: 36px; }
+  .ng-dropped[hidden] { display: none; }
   /* Until an opponent's logo loads (in the next-game card and the game log),
      a spinner stands in for it rather than the image's alt text. It fades
      in after a moment, so a logo that's already cached never flashes it. */
@@ -470,15 +507,20 @@
     font-family: var(--font-cond); font-weight: 700; font-size: .8rem;
     letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
   }
-  .ng-opp { font-weight: 700; font-size: 1.1rem; }
+  .ng-opp { font-family: var(--font-display); font-size: clamp(1.6rem, 4vw, 2.2rem); line-height: 1.1; letter-spacing: .03em; text-wrap: balance; }
+  /* Where the longest names wrap (Columbus Blue Jackets, Vegas Golden
+     Knights), hold two lines, so the card is as tall for every opponent. */
+  @media (min-width: 561px) and (max-width: 640px) { .ng-opp { min-height: 2.2em; } }
+  @media (max-width: 349px) { .ng-opp { min-height: 2.2em; } }
+  /* On an opaque background: orange text over the glows falls short of 4.5:1. */
   .ng-when {
-    position: relative; margin-left: auto; white-space: nowrap; font-weight: 700; font-size: .85rem;
-    color: var(--orange-hot); background: var(--proj-bg); padding: 3px 10px; border-radius: 999px;
+    position: relative; display: inline-block; margin-top: 6px; white-space: nowrap; font-weight: 700; font-size: .85rem;
+    color: var(--orange-hot); background: var(--blue-deep); padding: 3px 10px; border-radius: 999px;
   }
   .ng-when[data-tip] { cursor: help; }
   .ng-when[data-tip]::after {
     content: attr(data-tip);
-    position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 3;
+    position: absolute; left: 50%; bottom: calc(100% + 8px); z-index: 3; transform: translateX(-50%);
     pointer-events: none; color: var(--text); font-weight: 400;
     opacity: 0; visibility: hidden; transition: opacity .12s ease;
   }
@@ -830,13 +872,34 @@
 
   <!-- Never prerendered: "Today"/"Tomorrow" depend on the viewer's time zone. -->
   <section class="card next-game" id="next-game">
+    <div class="ng-glows" aria-hidden="true">
+      <span class="ng-glow ng-glow-edm on"></span>
+      <span class="ng-glow ng-glow-opp"></span>
+      <span class="ng-glow ng-glow-opp"></span>
+    </div>
     <div class="ng-body">
       <div class="ng-content">
-        <span class="ng-logo"></span>
-        <div>
-          <div class="ng-label">Next game</div>
-          <div class="ng-opp">–</div>
-          <div class="gl-meta">–</div>
+        <span class="ng-logo ng-edm"><img src="logos/EDM_dark.svg" alt="Edmonton Oilers"></span>
+        <span class="ng-vs" id="ng-vs" aria-hidden="true"></span>
+        <!-- showUpcoming() replaces what's inside these two for each game. -->
+        <div class="ng-crest" id="ng-crest"><span class="ng-logo"></span></div>
+        <div class="ng-text" id="ng-text">
+          <div>
+            <div class="ng-label">Next game</div>
+            <div class="ng-opp">–</div>
+            <div class="gl-meta">–</div>
+            <div class="ng-when">–</div>
+          </div>
+        </div>
+        <!-- The pill gives screen readers the start time instead of the ticking tiles. -->
+        <div class="ng-count" id="ng-count">
+          <div class="ng-tiles" id="ng-tiles" aria-hidden="true">
+            <div class="ng-tile"><div class="v" data-unit="d">–</div><div class="k">days</div></div>
+            <div class="ng-tile"><div class="v" data-unit="h">–</div><div class="k">hours</div></div>
+            <div class="ng-tile"><div class="v" data-unit="m">–</div><div class="k">min</div></div>
+            <div class="ng-tile"><div class="v" data-unit="s">–</div><div class="k">sec</div></div>
+          </div>
+          <div class="ng-dropped" id="ng-dropped" hidden>Puck has dropped</div>
         </div>
       </div>
     </div>
@@ -939,7 +1002,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const {
     plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText, resultText,
     visitDelta, seasonRankText, whatIfTotal,
-    optionText, tooltipLine, whenText, fmtDay, localGameDay, isOtherDay, dueForCheck,
+    optionText, tooltipLine, whenText, countdownParts, TEAM_COLORS, fmtDay, localGameDay, isOtherDay, dueForCheck,
     seasonLabel, enrichGames, computeStreaks, rankRows, halfwayStats,
   } = Core;
 
@@ -1132,6 +1195,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("streaks").replaceChildren();
     document.getElementById("halfway").hidden = true;
     document.getElementById("next-game").hidden = true;
+    stopCountdown();
   }
 
   function renderStreaks(completed) {
@@ -1224,6 +1288,56 @@ document.addEventListener("DOMContentLoaded", () => {
     return `Starts ${time}${zone ? ` ${zone}` : ""}`;
   }
 
+  // The countdown to puck drop, shown for the next game only. At most one
+  // interval runs, and none while the tab is hidden.
+  let countdownTimer = null;
+
+  function stopCountdown() {
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+  }
+
+  // Writes the time left, and returns whether there's any. Once the start has
+  // passed, "Puck has dropped" replaces the tiles until new data brings the
+  // result; without a usable start time the row stays empty.
+  function paintCountdown() {
+    const parts = countdownParts(nextGame.start, Date.now());
+    const dropped = !parts && countdownParts(nextGame.start, 0) !== null;
+    document.getElementById("ng-count").classList.toggle("off", !parts && !dropped);
+    document.getElementById("ng-tiles").classList.toggle("gone", !parts);
+    document.getElementById("ng-dropped").hidden = !dropped;
+    if (!parts) return false;
+    for (const el of document.querySelectorAll("#ng-tiles .v")) {
+      const unit = el.dataset.unit;
+      const text = unit === "d" ? String(parts.d) : String(parts[unit]).padStart(2, "0");
+      if (el.textContent === text) continue;
+      const first = el.textContent === "–";
+      el.textContent = text;
+      if (!first && !reduceMotion.matches) {
+        el.animate([{ opacity: .4, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }],
+          { duration: 180, easing: "ease-out" });
+      }
+    }
+    return true;
+  }
+
+  function startCountdown() {
+    stopCountdown();
+    if (!paintCountdown()) return;
+    countdownTimer = setInterval(() => { if (!paintCountdown()) stopCountdown(); }, 1000);
+  }
+
+  // Light the opponent's side in their colour. Two stacked layers swap
+  // opacity, so one colour crossfades into the next.
+  let oppGlow = 0;
+  function setOppGlow(color) {
+    const layers = document.querySelectorAll("#next-game .ng-glow-opp");
+    layers[oppGlow].classList.remove("on");
+    oppGlow = 1 - oppGlow;
+    layers[oppGlow].style.setProperty("--glow", color);
+    layers[oppGlow].classList.add("on");
+  }
+
   // The card opens on the next game; its arrows step through the rest of the
   // schedule, and the button between them jumps back to the next game.
   let lastUpcomingIdx = null;
@@ -1231,7 +1345,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function renderNextGame(games) {
     const el = document.getElementById("next-game");
     upcoming = games.filter(x => !x.completed);
-    if (!upcoming.length) { nextGame = null; el.hidden = true; return; }
+    if (!upcoming.length) { nextGame = null; el.hidden = true; stopCountdown(); return; }
     lastUpcomingIdx = null;
     upcomingSwapToken = 0;
     const prev = document.getElementById("ng-prev");
@@ -1239,6 +1353,10 @@ document.addEventListener("DOMContentLoaded", () => {
     prev.addEventListener("click", () => announce(showUpcoming(upcomingIdx - 1)));
     document.getElementById("ng-home").addEventListener("click", () => announce(showUpcoming(0)));
     next.addEventListener("click", () => announce(showUpcoming(upcomingIdx + 1)));
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stopCountdown();
+      else if (upcomingIdx === 0) startCountdown();
+    });
     showUpcoming(0);
     el.hidden = false;
   }
@@ -1265,39 +1383,57 @@ document.addEventListener("DOMContentLoaded", () => {
     const dir = first ? 0 : Math.sign(upcomingIdx - lastUpcomingIdx);
     lastUpcomingIdx = upcomingIdx;
     const html = `
-      <span class="ng-logo logo-box loading">${logoPicture(g.opponent_abbrev, g.opponent_full)}</span>
       <div>
         <div class="ng-label">${label} · Game ${g.game_num}</div>
         <div class="ng-opp">${opp}</div>
         <div class="gl-meta">${day} · ${g.home_game ? "Home" : "Road"}${isOtherDay(g) ? " · your time" : ""}</div>
-      </div>
-      <div class="ng-when"${attrs}>${when}</div>`;
+        <div class="ng-when"${attrs}>${when}</div>
+      </div>`;
 
+    if (upcomingIdx === 0) startCountdown();
+    else {
+      stopCountdown();
+      document.getElementById("ng-count").classList.add("off");
+    }
+
+    // Only the opponent's crest and the text are swapped, and slide: the
+    // Oilers' crest and glow stay still.
     const token = ++upcomingSwapToken;
-    const old = body.firstElementChild;
+    const crest = document.getElementById("ng-crest");
+    const text = document.getElementById("ng-text");
+    const moving = () => [crest.firstElementChild, text.firstElementChild];
     const put = () => {
-      body.innerHTML = `<div class="ng-content">${html}</div>`;
-      watchLogos(body);
+      crest.innerHTML = `<span class="ng-logo logo-box loading">${logoPicture(g.opponent_abbrev, g.opponent_full)}</span>`;
+      text.innerHTML = html;
+      document.getElementById("ng-vs").textContent = g.home_game ? "vs" : "@";
+      setOppGlow(TEAM_COLORS[g.opponent_abbrev] ?? "var(--blue-light)");
+      watchLogos(crest);
     };
-    if (!old || reduceMotion.matches || first) { put(); }
+    if (reduceMotion.matches || first) { put(); }
     else {
       // Single keyframe = animate from wherever it is now (smooth on rapid clicks).
       // The swap runs on a timer rather than the animation's `finished` promise,
       // which can stall (e.g. animations paused in a background tab).
       const OUT_MS = 120;
-      old.animate([{ opacity: 0, transform: `translateX(${-dir * 12}px)` }],
-        { duration: OUT_MS, easing: "ease-in", fill: "forwards" });
+      for (const el of moving()) {
+        el.animate([{ opacity: 0, transform: `translateX(${-dir * 24}px)` }],
+          { duration: OUT_MS, easing: "ease-in", fill: "forwards" });
+      }
       setTimeout(() => {
         if (token !== upcomingSwapToken) return; // a newer switch took over
         const h0 = body.offsetHeight;
         put();
         const h1 = body.offsetHeight;
         if (h0 !== h1) {
+          body.classList.add("resizing");
           body.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 200, easing: "ease-out" });
+          setTimeout(() => body.classList.remove("resizing"), 200);
         }
-        body.firstElementChild.animate(
-          [{ opacity: 0, transform: `translateX(${dir * 12}px)` }, { opacity: 1, transform: "none" }],
-          { duration: 180, easing: "ease-out" });
+        for (const el of moving()) {
+          el.animate(
+            [{ opacity: 0, transform: `translateX(${dir * 24}px)` }, { opacity: 1, transform: "none" }],
+            { duration: 180, easing: "ease-out" });
+        }
       }, OUT_MS);
     }
     return `${label} · Game ${g.game_num}, ${opp}, ${day}, ${when}`;

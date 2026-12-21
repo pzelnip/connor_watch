@@ -229,6 +229,19 @@ const Core = (() => {
     return days <= 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`;
   }
 
+  // Time left until puck drop, as { d, h, m, s }, or null once it has passed
+  // or without a full timestamp (see localGameDay). Part seconds round up, so
+  // the clock never reads all zeros before the start.
+  function countdownParts(startUtc, nowMs) {
+    if (typeof startUtc !== "string" || !startUtc.includes("T")) return null;
+    const left = Math.ceil((new Date(startUtc).getTime() - nowMs) / 1000);
+    if (!(left > 0)) return null; // NaN too
+    return {
+      d: Math.floor(left / 86400), h: Math.floor(left / 3600) % 24,
+      m: Math.floor(left / 60) % 60, s: left % 60,
+    };
+  }
+
   // Format a Date. Intl formatters are costly to build, so keep one per
   // locale and set of options. `locale` undefined means the viewer's own.
   const dayFormats = new Map();
@@ -269,6 +282,17 @@ const Core = (() => {
     STL: "St. Louis Blues",      TBL: "Tampa Bay Lightning",  TOR: "Toronto Maple Leafs",
     UTA: "Utah Mammoth",         VAN: "Vancouver Canucks",    VGK: "Vegas Golden Knights",
     WPG: "Winnipeg Jets",        WSH: "Washington Capitals",
+  };
+
+  // Each team's colour for the next-game card's glow. Navy and other dark
+  // primaries are lightened, or they'd vanish on the page's blue.
+  const TEAM_COLORS = {
+    ANA: "#f47a38", BOS: "#ffb81c", BUF: "#ffb81c", CAR: "#ce1126", CBJ: "#ce1126", CGY: "#d2001c",
+    CHI: "#cf0a2c", COL: "#a2395b", DAL: "#00a36c", DET: "#ce1126", EDM: "#ff4c00", FLA: "#c8102e",
+    LAK: "#a2aaad", MIN: "#2f8f5b", MTL: "#c8203a", NJD: "#ce1126", NSH: "#ffb81c", NYI: "#f47d30",
+    NYR: "#3d6be0", OTT: "#da1a32", PHI: "#f74902", PIT: "#fcb514", SEA: "#99d9d9", SJS: "#0fa3ad",
+    STL: "#3d7de0", TBL: "#3d7de0", TOR: "#3d7de0", UTA: "#71afe5", VAN: "#00a36c", VGK: "#b4975a",
+    WPG: "#4f86c6", WSH: "#c8102e",
   };
 
   // Short keys in games.json -> names used throughout the page.
@@ -391,8 +415,8 @@ const Core = (() => {
     plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText,
     visitDelta, seasonRankText, whatIfTotal,
     resultText, optionText, tooltipLine,
-    localGameDay, isOtherDay, whenText, fmtDay, dueForCheck,
-    seasonLabel, TEAMS, KEYS, enrichGames, computeStreaks, bestPerPlayer, rankRows, halfwayStats,
+    localGameDay, isOtherDay, whenText, countdownParts, fmtDay, dueForCheck,
+    seasonLabel, TEAMS, TEAM_COLORS, KEYS, enrichGames, computeStreaks, bestPerPlayer, rankRows, halfwayStats,
   };
 })();
 if (typeof module === "object") module.exports = Core;

@@ -3,7 +3,11 @@
 // Run with: node --test tests/js/*.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { enrichGames, computeStreaks, rankRows, halfwayStats } = require("../../docs/core.js");
+const { TEAMS, TEAM_COLORS, enrichGames, computeStreaks, rankRows, halfwayStats } = require("../../docs/core.js");
+
+test("every team has a colour, and nothing else does", () => {
+  assert.deepEqual(Object.keys(TEAM_COLORS).sort(), Object.keys(TEAMS).sort());
+});
 
 // Games in the shape the page has after enrichGames().
 const played = (goals, assists, n) => ({ completed: true, played: true, goals, assists, game_num: n });

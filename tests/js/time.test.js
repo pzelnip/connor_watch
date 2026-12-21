@@ -5,7 +5,22 @@
 //   done
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { localGameDay, isOtherDay, whenText, fmtDay } = require("../../docs/core.js");
+const { localGameDay, isOtherDay, whenText, countdownParts, fmtDay } = require("../../docs/core.js");
+
+test("countdownParts", () => {
+  const start = "2026-12-09T02:00:00Z";
+  const at = Date.UTC(2026, 11, 9, 2);
+  const before = (d, h, m, s) => at - ((((d * 24 + h) * 60 + m) * 60 + s) * 1000);
+  assert.deepEqual(countdownParts(start, before(2, 3, 4, 5)), { d: 2, h: 3, m: 4, s: 5 });
+  assert.deepEqual(countdownParts(start, before(1, 0, 0, 0)), { d: 1, h: 0, m: 0, s: 0 });
+  assert.deepEqual(countdownParts(start, before(0, 0, 59, 59)), { d: 0, h: 0, m: 59, s: 59 });
+  assert.deepEqual(countdownParts(start, at - 1), { d: 0, h: 0, m: 0, s: 1 }, "part seconds round up");
+  assert.equal(countdownParts(start, at), null, "exactly at the start");
+  assert.equal(countdownParts(start, at + 1000), null, "past");
+  for (const bad of ["2026-12-09", "TBD", "2026-12-09Tnonsense", "", null, undefined]) {
+    assert.equal(countdownParts(bad, 0), null, String(bad));
+  }
+});
 
 const TZ = process.env.TZ;
 
