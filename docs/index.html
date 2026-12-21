@@ -252,6 +252,41 @@
     letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted);
   }
   .card .proj { font-family: var(--font-display); font-size: 2.8rem; line-height: 1.05; letter-spacing: 0.03em; }
+  /* A hot streak (HOT_STREAK games or more): the current-streak card glows
+     and its number shimmers orange. Plain orange with reduced motion or
+     without background-clip: text. */
+  .card.hot { border-color: var(--orange); box-shadow: inset 0 0 24px rgba(255, 76, 0, 0.18); }
+  .card.hot .proj { color: var(--orange); }
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (background-clip: text) or (-webkit-background-clip: text) {
+      .card.hot .proj {
+        background: linear-gradient(100deg, var(--orange) 0%, var(--orange) 35%, #ffc29a 50%, var(--orange) 65%, var(--orange) 100%);
+        background-size: 200% 100%;
+        -webkit-background-clip: text; background-clip: text;
+        -webkit-text-fill-color: transparent; color: transparent;
+        animation: hot-shimmer 3s linear infinite;
+      }
+      .card.hot .proj small { -webkit-text-fill-color: var(--muted); }
+      .card.hot .proj .badge { -webkit-text-fill-color: var(--white); }
+    }
+    @keyframes hot-shimmer {
+      from { background-position: 100% 0; }
+      to { background-position: -100% 0; }
+    }
+  }
+
+  /* Sections below the hero fade and rise in the first time they come into
+     view (startReveal). Scoped to html.js-reveal, which the script adds, so
+     nothing is ever hidden without it. In the card grids, each card moves
+     on its own, 60ms apart. */
+  html.js-reveal .reveal:not(.grid),
+  html.js-reveal .reveal.grid > * {
+    transition: opacity .6s ease, transform .6s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  html.js-reveal .reveal.grid > :nth-child(2) { transition-delay: 60ms; }
+  html.js-reveal .reveal.grid > :nth-child(3) { transition-delay: 120ms; }
+  html.js-reveal .pending-reveal:not(.grid),
+  html.js-reveal .pending-reveal.grid > * { opacity: 0; transform: translateY(12px); }
   .card dl { margin: 6px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: .9rem; }
   .card dt { color: var(--muted); }
   .card dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
@@ -770,6 +805,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const SEASON_GAMES = 84;
   const HALFWAY = SEASON_GAMES / 2; // game 42
+  const HOT_STREAK = 5; // a current point streak this long glows "On fire"
 
   // Top 16 single-season point totals before 2026–27.
   // The projected row's season comes from games.json (see main()).
@@ -964,9 +1000,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const games = n => `<small>${n === 1 ? "game" : "games"}</small>`;
     const lastPlayed = completed.filter(g => g.played).at(-1);
     const bestIsCurrent = best && current && best.start === current.start;
+    const hot = current && current.len >= HOT_STREAK;
 
     const currentCard = current ? `
-        <div class="proj">${current.len}${games(current.len)}</div>
+        <div class="proj">${current.len}${games(current.len)}${hot ? '<span class="badge">On fire</span>' : ""}</div>
         <dl>
           <dt>Started</dt><dd>${day(current.start)} ${vs(current.start)}</dd>
           <dt>Points in streak</dt><dd>${current.pts}</dd>
@@ -984,7 +1021,7 @@ document.addEventListener("DOMContentLoaded", () => {
         </dl>` : `<div class="proj">0${games(0)}</div>`;
 
     document.getElementById("streaks").innerHTML = `
-      <div class="card"><h2>Current point streak</h2>${currentCard}</div>
+      <div class="card${hot ? " hot" : ""}"><h2>Current point streak</h2>${currentCard}</div>
       <div class="card"><h2>Best streak this season</h2>${bestCard}</div>`;
   }
 
@@ -1555,6 +1592,37 @@ document.addEventListener("DOMContentLoaded", () => {
     }).observe(scoreboard);
   }
 
+  // ---- Reveal on scroll ----
+
+  // Sections below the hero fade and rise in the first time they come into
+  // view. Runs once, at the end of main(), so positions are final. Only
+  // what's below the viewport now is hidden, so nothing on screen blinks.
+  // These containers are in the static HTML and never replaced, so the
+  // observer can hold on to them. Never the hero, the top bar, the mini
+  // scoreboard, the footer or the live region.
+  const REVEAL_TARGETS = ["#cards", "#streaks", "#halfway", "#next-game",
+    "section.pace", "section.history", "section.gamelog"];
+
+  function startReveal() {
+    if (reduceMotion.matches || !("IntersectionObserver" in window)) return;
+    const targets = REVEAL_TARGETS
+      .map(sel => document.querySelector(sel))
+      .filter(el => el && !el.hidden && el.getBoundingClientRect().top > innerHeight);
+    if (!targets.length) return;
+    document.documentElement.classList.add("js-reveal");
+    const io = new IntersectionObserver(entries => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        e.target.classList.remove("pending-reveal");
+        io.unobserve(e.target);
+      }
+    }, { threshold: 0.15, rootMargin: "0px 0px -5% 0px" });
+    for (const el of targets) {
+      el.classList.add("reveal", "pending-reveal");
+      io.observe(el);
+    }
+  }
+
   // ---- Since your last visit ----
 
   // One small localStorage entry: what the hero showed last time, as
@@ -1760,7 +1828,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const showGame = setupGameLog(games, completed);
     renderPaceChart(games, completed, idx => {
       showGame(idx);
-      document.querySelector(".gamelog").scrollIntoView({ behavior: "smooth", block: "start" });
+      const log = document.querySelector(".gamelog");
+      log.classList.remove("pending-reveal"); // never faded while it's looked at
+      log.scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
     projection = {
@@ -1789,6 +1859,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     footer += `Projections assume he plays every remaining game at his current per-game pace.`;
     document.getElementById("footer").textContent = footer;
+    startReveal();
 
     // Everything rendered, so remember what this visit showed.
     writeLastSeen(seen);
