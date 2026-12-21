@@ -1,7 +1,7 @@
 # Common tasks. Each target just calls the script that does the work, so it
 # behaves exactly the same as running that script by hand.
 
-.PHONY: help test lint run preview build clean
+.PHONY: help test lint run preview build timelapse clean
 
 # ruff runs from uv's tool cache, or pipx's, so it's never a project dependency.
 RUFF_VERSION = 0.17.7
@@ -15,6 +15,7 @@ help:
 	@echo "  make run    Serve docs/ locally and open it in a browser"
 	@echo "  make preview  Serve a deploy-like build of docs/ on port 9298"
 	@echo "  make build DIR=...  Apply the deploy transforms to DIR in place"
+	@echo "  make timelapse  Render a video of the site through its history"
 	@echo "  make clean  Remove caches and other temporary files"
 
 test:
@@ -24,7 +25,7 @@ test:
 # scanned. CI runs this target, so it's the one definition of linting.
 lint:
 	shellcheck -s sh update.sh run_tests.sh dev_server.sh scripts/*.sh
-	$(RUFF) check scrape.py prerender.py tests/
+	$(RUFF) check scrape.py prerender.py scripts/timelapse.py tests/
 
 run:
 	./dev_server.sh
@@ -35,6 +36,14 @@ preview:
 build:
 	@test -n "$(DIR)" || { echo "usage: make build DIR=path/to/copy-of-docs" >&2; exit 2; }
 	./scripts/build.sh "$(DIR)"
+
+# Its packages run from uv's cache, so they're never project dependencies.
+# The video and its screenshot cache go in .timelapse/ (gitignored); a rerun
+# only screenshots commits it hasn't seen before.
+TIMELAPSE_UV = uv run --no-project --with playwright --with imageio-ffmpeg --with pillow
+timelapse:
+	$(TIMELAPSE_UV) playwright install chromium
+	$(TIMELAPSE_UV) scripts/timelapse.py
 
 # Leaves .update-failing alone: update.sh uses it to remember whether it has
 # already posted a Slack alert, so removing it would cause a duplicate alert.

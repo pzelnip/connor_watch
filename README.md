@@ -129,6 +129,7 @@ make lint   # lint the shell scripts (shellcheck) and Python (ruff); CI runs thi
 make run    # serve the site locally and open it in a browser
 make preview  # serve a deploy-like build (SHA stamped, prerendered) on port 9298
 make build DIR=path  # apply the deploy transforms to a copy of docs/ in place
+make timelapse  # render .timelapse/connorwatch-timelapse.mp4: the site through its history
 make clean  # remove __pycache__, *.pyc and .DS_Store files
 ```
 
@@ -139,6 +140,14 @@ to a temporary directory, applies the same transforms as the deploy
 before they reach `main`. To audit a page, run
 `scripts/lighthouse.sh URL NAME [desktop]`: it installs a pinned Lighthouse in
 a temporary directory and writes `lighthouse-reports/NAME.json` and `.html`.
+
+`make timelapse` (`scripts/timelapse.py`) makes a video that scrolls through
+the site as it was at each commit that changed it, with that commit's own
+`games.json` and its clock set to the commit's date. Commits that only change
+`games.json`, or touch nothing the site serves, are skipped. It needs uv,
+which fetches Playwright, Chromium and ffmpeg into its cache. Screenshots are
+cached in `.timelapse/shots/`, so a rerun only captures new commits (pass
+`--recapture` to the script to redo them all).
 
 Run `make` with no target to list them.
 
@@ -332,8 +341,9 @@ Only one run works at a time. A run takes a lock, the `.update.lock/` folder
 | `scripts/preview.sh`           | Serves a deploy-like build of `docs/` (`make preview`)         |
 | `scripts/lighthouse.sh`        | Runs a pinned Lighthouse against a URL and saves the reports   |
 | `scripts/fetch_fonts.sh`       | Re-downloads the fonts; `--refresh` gets new ones              |
+| `scripts/timelapse.py`         | Renders a video of the site through its history                |
 | `run_tests.sh`                 | Runs the Python and JavaScript tests                           |
-| `Makefile`                     | Targets: `test`, `lint`, `run`, `preview`, `build`, `clean`    |
+| `Makefile`                     | Targets: `test`, `lint`, `run`, `preview`, `build`, `timelapse`, `clean` |
 | `tests/`                       | Python tests, and JavaScript tests in `tests/js/`              |
 | `tests/fixtures/`              | Test cases shared by the Python and JavaScript tests           |
 | `tests/test_versions.py`       | Checks the two Python version pins match                       |
