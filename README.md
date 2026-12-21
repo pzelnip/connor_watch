@@ -36,8 +36,9 @@ The page shows:
   on the end dot marks the latest game (neither with reduced motion).
 - Where the projection ranks among the best single seasons in NHL history,
   with a bar beside each season's points (hidden on phones). The projected
-  row's bar shows his banked points and the projected rest, which grows in
-  the first time the table scrolls into view
+  row's bar shows his banked points and the projected rest. The first time
+  the table scrolls into view, that row climbs up to four places to its rank,
+  then its bar grows (not with reduced motion)
 - A game-by-game log under a skyline of the season: a column per game and a
   block per point, goals in orange and assists in ice blue. Drag across it to
   flip through his games. The blocks drop into place the first time it

@@ -644,6 +644,7 @@
 
   /* ---------- History table ---------- */
   .table-wrap {
+    position: relative; /* for the climb's sentinel */
     overflow-x: auto;
     overflow-y: hidden; /* no scrollbar flash while height animates */
     background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
@@ -667,6 +668,11 @@
   tr.projected td { background: var(--proj-bg); font-style: italic; }
   tr.projected td:first-child { box-shadow: inset 3px 0 0 var(--orange); }
   tr.projected td.pts { color: var(--orange-hot); }
+  /* While the row climbs past others (armHistoryClimb) it has to be opaque:
+     this is --proj-bg flattened on --surface. */
+  tr.climbing { position: relative; z-index: 1; }
+  tr.climbing td { background: #252842; }
+  .climb-sentinel { position: absolute; left: 0; width: 100%; height: 1px; pointer-events: none; }
   /* A bar beside each row's points, scaled from 140 to 215 (BAR_MIN and
      BAR_MAX in renderHistory) so the differences show. The projected row's
      is in two parts, like the hero dial: banked (solid, to --b) and
@@ -683,8 +689,8 @@
     width: calc(var(--w) * 100%); transform-origin: left;
     background: rgba(255, 76, 0, 0.32); box-shadow: inset 0 0 0 1px var(--orange);
   }
-  /* The projected part grows from the banked points the first time the
-     table scrolls into view; main() adds .grown then, and rows drawn later
+  /* The projected part grows from the banked points once the row has climbed
+     into place; armHistoryClimb() adds .grown then, and rows drawn later
      start grown. --s is --b / --w. */
   @media (prefers-reduced-motion: no-preference) {
     .table-wrap:not(.grown) .pts-bar .proj-part { transform: scaleX(var(--s)); }
@@ -1157,21 +1163,85 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Grow the projected row's bar once, the first time the table scrolls
-  // into view. .table-wrap isn't re-rendered, so its .grown class outlives
-  // toggles and FLIP swaps, which then never replay the grow.
+  // The table's entrance, once: the projected row starts up to four places
+  // too low and climbs to its rank as the visitor reaches it, each season it
+  // passes dropping a place. Then its bar grows. The DOM is in its final
+  // order throughout; only transforms move. .table-wrap isn't re-rendered, so
+  // its .grown class outlives toggles and FLIP swaps, which never replay this.
+  const CLIMB_STEP_MS = 220;
   let historyGrown = false;
-  function armHistoryGrow() {
+  // Ends the climb wherever it is and leaves the table final. `natural` is
+  // true only when it ran to the end. Replaced by armHistoryClimb().
+  let finishClimb = () => {};
+  function armHistoryClimb() {
+    if (historyGrown) return;
     const wrap = document.querySelector(".history .table-wrap");
     const grow = () => { historyGrown = true; wrap.classList.add("grown"); };
-    if (historyGrown) return;
-    if (reduceMotion.matches || !("IntersectionObserver" in window)) { grow(); return; }
-    const io = new IntersectionObserver(entries => {
-      if (!entries.some(e => e.isIntersecting)) return;
+    const rows = [...document.getElementById("history-body").rows];
+    const at = rows.findIndex(tr => tr.classList.contains("projected"));
+    const n = at < 0 ? 0 : Math.min(4, rows.length - 1 - at);
+    if (!n || reduceMotion.matches || !("IntersectionObserver" in window)) { grow(); return; }
+
+    const row = rows[at];
+    const boxes = rows.slice(at, at + n + 1).map(tr => tr.getBoundingClientRect());
+    const wrapBox = wrap.getBoundingClientRect();
+    const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
+
+    // One rung per step. The easing on each keyframe applies up to the next,
+    // and its slow finish reads as a pause on the rung.
+    const rungs = boxes.map(box => box.bottom - boxes[0].bottom).reverse();
+    const climb = [row.animate(rungs.map(dy => ({ transform: `translateY(${dy}px)`, easing })),
+      { duration: n * CLIMB_STEP_MS, fill: "both" })];
+    // The lowest of the passed rows is passed first.
+    for (let k = 1; k <= n; k++) {
+      climb.push(rows[at + k].animate(
+        [{ transform: `translateY(${-boxes[0].height}px)` }, { transform: "none" }],
+        { duration: CLIMB_STEP_MS, delay: (n - k) * CLIMB_STEP_MS, easing, fill: "both" }));
+    }
+    climb.forEach(a => a.pause()); // hold the start until it's seen
+    row.classList.add("climbing");
+
+    // The row's own box moves with its transform, so watch a fixed line at
+    // its final bottom edge instead.
+    const sentinel = document.createElement("div");
+    sentinel.className = "climb-sentinel";
+    sentinel.setAttribute("aria-hidden", "true");
+    sentinel.style.top = `${boxes[0].bottom - wrapBox.top - wrap.clientTop - 1}px`;
+    wrap.append(sentinel);
+
+    let done = false;
+    let timer = null;
+    const width = wrap.clientWidth;
+    // Width only: phones also fire resize as the address bar hides.
+    const onResize = () => { if (wrap.clientWidth !== width) finishClimb(); };
+    window.addEventListener("resize", onResize);
+
+    // The huge top margin counts everything above the viewport as seen, so
+    // jumping straight past the table still fires the callback.
+    const io = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
       io.disconnect();
+      if (entry.boundingClientRect.bottom < 0) { finishClimb(); return; }
+      climb.forEach(a => a.play());
+      timer = setTimeout(() => finishClimb(true), n * CLIMB_STEP_MS);
+    }, { rootMargin: "100000px 0px -30% 0px" });
+
+    finishClimb = (natural = false) => {
+      if (done) return;
+      done = true;
+      io.disconnect();
+      clearTimeout(timer);
+      window.removeEventListener("resize", onResize);
+      climb.forEach(a => a.cancel());
+      row.classList.remove("climbing");
+      sentinel.remove();
       grow();
-    }, { threshold: 0.3 });
-    io.observe(wrap);
+      if (!natural) return;
+      for (const td of row.cells) {
+        td.animate([{ backgroundColor: "rgba(255, 76, 0, .35)" }, {}], { duration: 600, easing: "ease-out" });
+      }
+    };
+    io.observe(sentinel);
   }
 
   document.querySelectorAll(".toggle button").forEach(btn => {
@@ -1179,6 +1249,7 @@ document.addEventListener("DOMContentLoaded", () => {
       bestOnly = btn.dataset.mode === "best";
       document.querySelectorAll(".toggle button").forEach(b =>
         b.setAttribute("aria-pressed", String(b === btn)));
+      finishClimb(); // so swapRows() measures where the rows really are
       renderHistory();
     });
   });
@@ -2064,10 +2135,9 @@ document.addEventListener("DOMContentLoaded", () => {
   // what's below the viewport now is hidden, so nothing on screen blinks.
   // These containers are in the static HTML and never replaced, so the
   // observer can hold on to them. Never the hero, the top bar, the mini
-  // scoreboard, the footer or the live region. Nor the game log, whose
-  // skyline has an entrance of its own.
-  const REVEAL_TARGETS = ["#cards", "#streaks", "#halfway", "#next-game",
-    "section.pace", "section.history"];
+  // scoreboard, the footer or the live region. Nor the history
+  // table or the game log, which have entrances of their own.
+  const REVEAL_TARGETS = ["#cards", "#streaks", "#halfway", "#next-game", "section.pace"];
 
   function startReveal() {
     if (reduceMotion.matches || !("IntersectionObserver" in window)) return;
@@ -2514,7 +2584,7 @@ document.addEventListener("DOMContentLoaded", () => {
       projected: true,
     };
     renderHistory();
-    armHistoryGrow();
+    armHistoryClimb();
 
     const last = played[played.length - 1];
     const lastTeamGame = completed[completed.length - 1];
