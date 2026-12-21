@@ -314,7 +314,8 @@
 
   .next-game { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
   .next-game[hidden] { display: none; }
-  .ng-body { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; }
+  .ng-body { flex: 1; min-width: 0; overflow: hidden; }
+  .ng-content { display: flex; align-items: center; gap: 14px; min-width: 0; }
   .ng-nav { flex: none; }
   /* The "back to the next game" icon: an anticlockwise arrow, drawn rather
      than a font glyph, since the subset fonts don't have one. */
@@ -693,11 +694,13 @@
   <!-- Never prerendered: "Today"/"Tomorrow" depend on the viewer's time zone. -->
   <section class="card next-game" id="next-game">
     <div class="ng-body">
-      <span class="ng-logo"></span>
-      <div>
-        <div class="ng-label">Next game</div>
-        <div class="ng-opp">–</div>
-        <div class="gl-meta">–</div>
+      <div class="ng-content">
+        <span class="ng-logo"></span>
+        <div>
+          <div class="ng-label">Next game</div>
+          <div class="ng-opp">–</div>
+          <div class="gl-meta">–</div>
+        </div>
       </div>
     </div>
     <div class="stepper ng-nav">
@@ -1085,10 +1088,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // The card opens on the next game; its arrows step through the rest of the
   // schedule, and the button between them jumps back to the next game.
+  let lastUpcomingIdx = null;
+  let upcomingSwapToken = 0;
   function renderNextGame(games) {
     const el = document.getElementById("next-game");
     upcoming = games.filter(x => !x.completed);
     if (!upcoming.length) { nextGame = null; el.hidden = true; return; }
+    lastUpcomingIdx = null;
+    upcomingSwapToken = 0;
     const prev = document.getElementById("ng-prev");
     const next = document.getElementById("ng-next");
     prev.addEventListener("click", () => announce(showUpcoming(upcomingIdx - 1)));
@@ -1116,7 +1123,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const opp = `${g.home_game ? "vs" : "@"} ${g.opponent_full}`;
     const day = fmtDay(localGameDay(g), { weekday: "short", month: "short", day: "numeric" });
     const body = document.querySelector("#next-game .ng-body");
-    body.innerHTML = `
+    const first = lastUpcomingIdx === null;
+    const dir = first ? 0 : Math.sign(upcomingIdx - lastUpcomingIdx);
+    lastUpcomingIdx = upcomingIdx;
+    const html = `
       <span class="ng-logo logo-box loading">${logoPicture(g.opponent_abbrev, g.opponent_full)}</span>
       <div>
         <div class="ng-label">${label} · Game ${g.game_num}</div>
@@ -1124,7 +1134,34 @@ document.addEventListener("DOMContentLoaded", () => {
         <div class="gl-meta">${day} · ${g.home_game ? "Home" : "Road"}${isOtherDay(g) ? " · your time" : ""}</div>
       </div>
       <div class="ng-when"${attrs}>${when}</div>`;
-    watchLogos(body);
+
+    const token = ++upcomingSwapToken;
+    const old = body.firstElementChild;
+    const put = () => {
+      body.innerHTML = `<div class="ng-content">${html}</div>`;
+      watchLogos(body);
+    };
+    if (!old || reduceMotion.matches || first) { put(); }
+    else {
+      // Single keyframe = animate from wherever it is now (smooth on rapid clicks).
+      // The swap runs on a timer rather than the animation's `finished` promise,
+      // which can stall (e.g. animations paused in a background tab).
+      const OUT_MS = 120;
+      old.animate([{ opacity: 0, transform: `translateX(${-dir * 12}px)` }],
+        { duration: OUT_MS, easing: "ease-in", fill: "forwards" });
+      setTimeout(() => {
+        if (token !== upcomingSwapToken) return; // a newer switch took over
+        const h0 = body.offsetHeight;
+        put();
+        const h1 = body.offsetHeight;
+        if (h0 !== h1) {
+          body.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 200, easing: "ease-out" });
+        }
+        body.firstElementChild.animate(
+          [{ opacity: 0, transform: `translateX(${dir * 12}px)` }, { opacity: 1, transform: "none" }],
+          { duration: 180, easing: "ease-out" });
+      }, OUT_MS);
+    }
     return `${label} · Game ${g.game_num}, ${opp}, ${day}, ${when}`;
   }
 
