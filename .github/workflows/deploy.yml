@@ -142,7 +142,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           STATUS: ${{ contains(needs.*.result, 'failure') && 'failure' || 'success' }}
           DEPLOY_RESULT: ${{ needs.build-and-deploy.result }}
-          SITE_URL: https://pzelnip.github.io/connor_watch/
+          SITE_URL: https://connor.watch/
           # Slack member ID (e.g. U0123ABCD) so webhook messages trigger a real @-mention
           SLACK_USER_ID: ${{ vars.SLACK_USER_ID }}
         run: |

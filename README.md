@@ -4,7 +4,7 @@ A small static site that tracks Connor McDavid's 2026–27 season and projects h
 final point total from his pace so far. Can he become the first player since
 Wayne Gretzky to score 200+ points in a season?
 
-Live site: <https://pzelnip.github.io/connor_watch/>
+Live site: <https://connor.watch/>
 
 The page shows:
 
