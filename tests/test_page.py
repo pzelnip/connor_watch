@@ -176,6 +176,23 @@ class DeployTest(unittest.TestCase):
         # Deploy and `make preview` must apply the same transforms.
         self.assertRegex(read(DEPLOY_YML), r"run: scripts/build\.sh docs\b")
 
+    def test_deploy_waits_for_smoke_test(self):
+        deploy = read(DEPLOY_YML)
+        self.assertIn("uses: ./.github/workflows/smoke.yml", deploy)
+        job = deploy.split("\n  build-and-deploy:\n")[1].split("\n    steps:")[0]
+        self.assertRegex(job, r"needs: \[.*\bsmoke\b.*\]")
+        self.assertIn("needs.smoke.result == 'success'", job)
+        # `!cancelled()` stops a failed job from skipping this one by itself.
+        self.assertIn("needs.tests.result == 'success'", job)
+
+    def test_smoke_test_paths_agree(self):
+        # smoke.yml's own paths are for branches; deploy.yml decides on main.
+        page = re.search(r'PAGE="([^"]+)"', read(DEPLOY_YML)).group(1).split()
+        smoke = read(os.path.join(ROOT, ".github", "workflows", "smoke.yml"))
+        paths = re.search(r"    paths:\n((?:      - .*\n)+)", smoke).group(1)
+        paths = [p.strip()[2:].strip('"') for p in paths.splitlines()]
+        self.assertEqual([p.replace("**", "").replace("!", ":!", 1) for p in paths], page)
+
     def notify_script(self):
         """The run: script of the Slack notify step, as a list of lines."""
         m = re.search(r"- name: Notify Slack.*?\n        run: \|\n(.*?)(?=\n\S|\n    \S|\Z)",

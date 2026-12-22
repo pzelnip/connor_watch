@@ -119,7 +119,7 @@ make smoke
 It needs uv, which fetches Playwright; Playwright then downloads Chromium the
 first time. CI runs it in its own workflow
 ([`.github/workflows/smoke.yml`](.github/workflows/smoke.yml)), when the page
-or the test changes but not for data updates, and a failure doesn't block a
+or the test changes but not for data updates. On `main`, a failure blocks the
 deploy. It doesn't check how the page looks or how the animations play, so
 check those by hand with `./dev_server.sh`.
 
@@ -172,7 +172,7 @@ Run `make` with no target to list them.
 ## Deployment
 
 Every push to `main` runs the tests, then deploys `docs/` to GitHub Pages only
-if they pass and the push changed `docs/`, `prerender.py` or `scripts/build.sh`
+if they pass and `docs/`, `prerender.py` or `scripts/build.sh` changed
 (everything that shapes the live page), via
 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). A push that
 touches only other files (tests, other scripts, the README) runs the tests but
@@ -181,6 +181,10 @@ workflow) to deploy anyway.
 Pushes to other branches run the tests too, and pull requests show that result
 ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). A failing test
 on `main` blocks every deploy, including data updates, until it's fixed.
+When the page itself changed, not just `games.json`, the deploy waits for the
+smoke test too. "Changed" means since the last successful run on `main`, so a
+page that fails the smoke test stays off the live site, and holds back later
+data updates, until the test passes.
 
 The deploy runs [`scripts/build.sh docs`](scripts/build.sh), which replaces
 the `__GIT_SHA__` placeholder in the page footer with a link to the deployed
@@ -193,7 +197,7 @@ load.
 
 If the `SLACK_WEBHOOK_URL` repository secret is set, each run posts one
 notification to that Slack channel: success, skipped (tests passed but none of
-the site's files changed), or failure if either the tests or the deploy failed.
+the site's files changed), or failure if the tests, the smoke test or the deploy failed.
 
 ## Updating the data
 

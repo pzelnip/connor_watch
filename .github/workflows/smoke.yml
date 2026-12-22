@@ -1,18 +1,20 @@
 name: Smoke test
 
-# Uses the page in a real browser (make smoke). Not part of tests.yml, which
-# deploy.yml waits for: a browser hiccup shouldn't block a data deploy, and
-# the hourly data updates shouldn't each download a browser. So it runs only
-# when the page or the test changes, and a failure here doesn't stop a deploy.
+# Uses the page in a real browser (make smoke), when the page or the test
+# changes. On main, deploy.yml calls this workflow itself, and a failure stops
+# the deploy. Not part of tests.yml, which runs for every push: a browser
+# hiccup shouldn't block a data update, nor should each one download a browser.
+# Keep the paths in step with PAGE in deploy.yml.
 on:
   push:
-    branches: ["**"]
+    branches-ignore: [main]
     paths:
       - "docs/**"
       - "!docs/games.json"
       - "tests/smoke/**"
       - Makefile
       - .github/workflows/smoke.yml
+  workflow_call:
   workflow_dispatch:
 
 permissions:

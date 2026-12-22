@@ -18,39 +18,70 @@ jobs:
   tests:
     uses: ./.github/workflows/tests.yml
 
-  # Deploy only when the push changed what goes live: docs/, the site's
-  # source, or prerender.py and scripts/build.sh, which transform it at deploy.
-  # Deploy anyway when that can't be told: a manual run, a new branch (before
-  # is all zeros), or a force-push whose old head is no longer fetchable.
+  # What changed since the last run that succeeded on main:
+  #   site: anything that goes live, so deploy. That's docs/, the site's
+  #     source, and prerender.py and scripts/build.sh, which transform it.
+  #   page: the page itself rather than its data, or the smoke test, so run
+  #     the smoke test. Hourly data updates don't need it.
+  # Not since the previous push: if a page change failed its smoke test, the
+  # next data update would look like data only, skip the test and put the
+  # broken page live.
+  # Both are true when that can't be told: a manual run, no successful run to
+  # be found, or one whose commit a force-push has dropped.
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # to list this workflow's runs
     outputs:
       site: ${{ steps.diff.outputs.site }}
+      page: ${{ steps.diff.outputs.page }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Check whether the site's files changed
+      - name: Check what changed since the last successful run
         id: diff
         env:
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          PATHS="docs/ prerender.py scripts/build.sh"
-          if [ "$GITHUB_EVENT_NAME" != "push" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
-            echo "Can't diff against the previous push; deploying."
-            echo "site=true" >> "$GITHUB_OUTPUT"
-          elif git diff --quiet "$BEFORE" "$GITHUB_SHA" -- $PATHS; then
-            echo "Nothing in $PATHS changed; skipping the deploy."
-            echo "site=false" >> "$GITHUB_OUTPUT"
-          else
-            git diff --stat "$BEFORE" "$GITHUB_SHA" -- $PATHS
-            echo "site=true" >> "$GITHUB_OUTPUT"
-          fi
+          SITE="docs/ prerender.py scripts/build.sh"
+          PAGE="docs/ :!docs/games.json tests/smoke/ Makefile .github/workflows/smoke.yml"
+          BASE=$(gh run list --workflow deploy.yml --branch main --status success \
+            --limit 1 --json headSha --jq '.[0].headSha // ""') || BASE=""
+          # changed NAME PATHS...: writes the output NAME, true or false.
+          changed() {
+            name=$1; shift
+            if [ "$GITHUB_EVENT_NAME" != "push" ] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+              echo "$name: nothing to compare with, so assuming it changed."
+              echo "$name=true" >> "$GITHUB_OUTPUT"
+            elif git diff --quiet "$BASE" "$GITHUB_SHA" -- "$@"; then
+              echo "$name: unchanged since $BASE."
+              echo "$name=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "$name: changed since $BASE."
+              git diff --stat "$BASE" "$GITHUB_SHA" -- "$@"
+              echo "$name=true" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          changed site $SITE
+          changed page $PAGE
+
+  smoke:
+    needs: changes
+    if: needs.changes.outputs.page == 'true'
+    uses: ./.github/workflows/smoke.yml
 
   build-and-deploy:
-    needs: [tests, changes]
-    if: needs.changes.outputs.site == 'true'
+    needs: [tests, changes, smoke]
+    # A skipped job in `needs` would skip this one too, so say what's needed:
+    # the tests passed, and the smoke test did unless it wasn't called for.
+    if: >-
+      ${{ !cancelled() && needs.tests.result == 'success'
+      && needs.changes.outputs.site == 'true'
+      && (needs.smoke.result == 'success'
+      || (needs.smoke.result == 'skipped' && needs.changes.outputs.page == 'false')) }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -101,7 +132,7 @@ jobs:
   # when the tests fail and build-and-deploy never runs, or when it's skipped
   # because the site's files didn't change.
   notify:
-    needs: [tests, changes, build-and-deploy]
+    needs: [tests, changes, smoke, build-and-deploy]
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
