@@ -36,5 +36,8 @@ jobs:
       - name: Install uv
         run: pipx install uv
 
+      # The runner already has the system libraries Chromium needs. If the image
+      # ever drops one, Chromium won't start: install them with Playwright's
+      # `install-deps chromium`, which can take minutes on a slow mirror.
       - name: Smoke test
-        run: make smoke SMOKE_INSTALL_FLAGS=--with-deps
+        run: make smoke

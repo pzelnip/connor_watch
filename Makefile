@@ -24,13 +24,11 @@ test:
 
 # Not part of `make test`, which needs no packages. Playwright runs from uv's
 # cache, so it's never a project dependency. It's pinned because each version
-# drives its own build of Chromium. CI sets SMOKE_INSTALL_FLAGS=--with-deps,
-# to install the system libraries Chromium needs too.
+# drives its own build of Chromium.
 PLAYWRIGHT_VERSION = 1.66.1
 SMOKE_UV = uv run --no-project --with playwright==$(PLAYWRIGHT_VERSION)
-SMOKE_INSTALL_FLAGS =
 smoke:
-	$(SMOKE_UV) playwright install $(SMOKE_INSTALL_FLAGS) chromium
+	$(SMOKE_UV) playwright install chromium
 	$(SMOKE_UV) tests/smoke/smoke_page.py -v
 
 # The paths are explicit so .venv/, docs/ and lighthouse-reports/ are never
