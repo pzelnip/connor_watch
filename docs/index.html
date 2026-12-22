@@ -1028,7 +1028,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Pure helpers from core.js (shared with the Node tests).
   const {
-    plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText,
+    plural, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText,
     visitDelta, seasonRankText, whatIfTotal,
     optionText, tooltipLine, whenText, countdownParts, TEAM_COLORS, fmtDay, localGameDay, isOtherDay, dueForCheck,
     seasonLabel, enrichGames, computeStreaks, rankRows, halfwayStats,
@@ -1127,6 +1127,23 @@ document.addEventListener("DOMContentLoaded", () => {
     requestAnimationFrame(() => { srStatus.textContent = text; });
   }
 
+  // Ease out from `from` to `to` over `ms`: onStep(value) on each frame before
+  // the last, then onDone() on the last. Returns a function that stops it
+  // where it is.
+  function tween(from, to, ms, onStep, onDone) {
+    let t0 = null;
+    let frame;
+    const step = now => {
+      t0 ??= now;
+      const t = Math.min((now - t0) / ms, 1);
+      if (t >= 1) { onDone(); return; }
+      onStep(from + (to - from) * (1 - (1 - t) ** 3));
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }
+
   let swapToken = 0;
 
   // Animated tbody swap: fade out leaving rows, then FLIP-slide rows present
@@ -1174,14 +1191,12 @@ document.addEventListener("DOMContentLoaded", () => {
   // order throughout; only transforms move. .table-wrap isn't re-rendered, so
   // its .grown class outlives toggles and FLIP swaps, which never replay this.
   const CLIMB_STEP_MS = 220;
-  let historyGrown = false;
   // Ends the climb wherever it is and leaves the table final. `natural` is
   // true only when it ran to the end. Replaced by armHistoryClimb().
   let finishClimb = () => {};
   function armHistoryClimb() {
-    if (historyGrown) return;
     const wrap = document.querySelector(".history .table-wrap");
-    const grow = () => { historyGrown = true; wrap.classList.add("grown"); };
+    const grow = () => wrap.classList.add("grown");
     const rows = [...document.getElementById("history-body").rows];
     const at = rows.findIndex(tr => tr.classList.contains("projected"));
     const n = at < 0 ? 0 : Math.min(4, rows.length - 1 - at);
@@ -1293,7 +1308,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function renderStreaks(completed) {
     const { current, best } = computeStreaks(completed);
-    const day = g => fmtDate(g.date, { month: "short", day: "numeric" });
     const vs = g => `${g.home_game ? "vs" : "@"} ${g.opponent_abbrev}`;
     const games = n => `<small>${n === 1 ? "game" : "games"}</small>`;
     const lastPlayed = completed.filter(g => g.played).at(-1);
@@ -1303,18 +1317,18 @@ document.addEventListener("DOMContentLoaded", () => {
     const currentCard = current ? `
         <div class="proj">${current.len}${games(current.len)}${hot ? '<span class="badge">On fire</span>' : ""}</div>
         <dl>
-          <dt>Started</dt><dd>${day(current.start)} ${vs(current.start)}</dd>
+          <dt>Started</dt><dd>${shortDate(current.start)} ${vs(current.start)}</dd>
           <dt>Points in streak</dt><dd>${current.pts}</dd>
         </dl>` : `
         <div class="proj">0${games(0)}</div>
         <dl>
-          <dt>Last game</dt><dd>${lastPlayed ? `No points, ${day(lastPlayed)} ${vs(lastPlayed)}` : "–"}</dd>
+          <dt>Last game</dt><dd>${lastPlayed ? `No points, ${shortDate(lastPlayed)} ${vs(lastPlayed)}` : "–"}</dd>
         </dl>`;
 
     const bestCard = best ? `
         <div class="proj">${best.len}${games(best.len)}${bestIsCurrent ? '<span class="badge">Active</span>' : ""}</div>
         <dl>
-          <dt>Games</dt><dd>${best.start.game_num}–${best.end.game_num} (${day(best.start)} – ${day(best.end)})</dd>
+          <dt>Games</dt><dd>${best.start.game_num}–${best.end.game_num} (${shortDate(best.start)} – ${shortDate(best.end)})</dd>
           <dt>Points in streak</dt><dd>${best.pts}</dd>
         </dl>` : `<div class="proj">0${games(0)}</div>`;
 
@@ -1353,7 +1367,7 @@ document.addEventListener("DOMContentLoaded", () => {
       <div>
         <h2>At the halfway mark</h2>
         <div class="proj">${pts1}<small>${plural(pts1, "pt")}</small>${badge}</div>
-        <div class="hw-when">After game ${HALFWAY} · ${fmtDate(half.date, { month: "short", day: "numeric" })} ${half.home_game ? "vs" : "@"} ${half.opponent_abbrev}</div>
+        <div class="hw-when">After game ${HALFWAY} · ${shortDate(half)} ${half.home_game ? "vs" : "@"} ${half.opponent_abbrev}</div>
       </div>
       <dl>
         <dt>Goals / assists</dt><dd>${h.goals1}G ${h.assists1}A</dd>
@@ -1416,7 +1430,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function startCountdown() {
     stopCountdown();
-    if (!paintCountdown()) return;
+    if (!paintCountdown() || document.hidden) return; // visibilitychange starts it
     countdownTimer = setInterval(() => { if (!paintCountdown()) stopCountdown(); }, 1000);
   }
 
@@ -1770,7 +1784,7 @@ document.addEventListener("DOMContentLoaded", () => {
         lines.push(tv.textContent);
         if (g) {
           const tl = document.createElement("div"); tl.className = "tl";
-          tl.textContent = tooltipLine(g, fmtDate(g.date, { month: "short", day: "numeric" }));
+          tl.textContent = tooltipLine(g, shortDate(g));
           tip.append(tl);
           lines.push(tl.textContent);
         }
@@ -1865,6 +1879,9 @@ document.addEventListener("DOMContentLoaded", () => {
     return fmtDay(new Date(`${iso}T12:00:00`), opts);
   }
 
+  // A game's date as "Nov 3".
+  const shortDate = g => fmtDate(g.date, { month: "short", day: "numeric" });
+
   function setupGameLog(allGames, completed) {
     const select = document.getElementById("gl-select");
     const prev = document.getElementById("gl-prev");
@@ -1874,7 +1891,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // Newest first in the dropdown.
     select.innerHTML = completed.slice().reverse().map((g, i) => {
       const idx = completed.length - 1 - i;
-      return `<option value="${idx}">${optionText(g, fmtDate(g.date, { month: "short", day: "numeric" }))}</option>`;
+      return `<option value="${idx}">${optionText(g, shortDate(g))}</option>`;
     }).join("");
 
     // Season strip: a column per scheduled game, a block per point (goals,
@@ -2062,7 +2079,7 @@ document.addEventListener("DOMContentLoaded", () => {
       hovered = i;
       columns[i].classList.add("hover");
       const g = allGames[i];
-      flag.textContent = optionText(g, fmtDate(g.date, { month: "short", day: "numeric" }));
+      flag.textContent = optionText(g, shortDate(g));
       flag.hidden = false;
       const left = Math.min(Math.max(spots[i].mid - flag.offsetWidth / 2, 0), skyline.clientWidth - flag.offsetWidth);
       flag.style.left = `${left}px`;
@@ -2226,7 +2243,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let rate = null;
     let lastTotal = projPoints;
     let pointer = false; // a pointer is moving the slider
-    let easing = null;   // the frame of a "back to his pace" in progress
+    let stopEasing;      // stops a "back to his pace" in progress
 
     input.min = min;
     input.max = max;
@@ -2285,12 +2302,15 @@ document.addEventListener("DOMContentLoaded", () => {
     // The visitor has taken over: stop anything still moving the number.
     function takeOver() {
       stopCount?.();
-      cancelAnimationFrame(easing);
+      stopEasing?.();
       row.classList.remove("hint");
     }
 
     input.addEventListener("pointerdown", () => { pointer = true; row.classList.remove("hint"); });
     input.addEventListener("pointercancel", () => { pointer = false; });
+    // A tap that doesn't move the slider fires no "change" to clear this. When
+    // there is one it comes after pointerup and needs the flag, so wait for it.
+    input.addEventListener("pointerup", () => setTimeout(() => { pointer = false; }));
     // Near his pace a pointer snaps to it. Other input (a screen reader's own
     // steps, Home and End) has to match it exactly, or 0.01 steps would never
     // get away from it.
@@ -2326,18 +2346,10 @@ document.addEventListener("DOMContentLoaded", () => {
       input.focus({ preventScroll: true }); // before the button hides
       const finish = () => { input.value = pace.toFixed(2); apply(null); };
       if (rate === null || reduceMotion.matches) { finish(); return; }
-      const from = rate;
-      let t0 = null;
-      const step = now => {
-        t0 ??= now;
-        const t = Math.min((now - t0) / 450, 1);
-        if (t >= 1) { finish(); return; }
-        const r = from + (perGame - from) * (1 - (1 - t) ** 3);
+      stopEasing = tween(rate, perGame, 450, r => {
         input.value = r.toFixed(2);
         apply(r, true); // screen readers hear only where it ends up
-        easing = requestAnimationFrame(step);
-      };
-      easing = requestAnimationFrame(step);
+      }, finish);
     });
 
     // Marks under the track: his pace, and the pace that reaches each
@@ -2406,24 +2418,13 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // Count el's number from `from` up (or down) to `to` in whole steps, with
-  // an ease-out over about 900ms. It writes `from` and starts the loop in
-  // the same task, so no frame shows `to` before the reset; only the last
-  // frame writes `to`. Returns a function that stops it where it is.
-  function animateNumber(el, from, to, ms = 900) {
+  // Count el's number from `from` up (or down) to `to` in whole steps. It
+  // writes `from` and starts the loop in the same task, so no frame shows
+  // `to` before the reset; only the last frame writes `to`. Returns a
+  // function that stops it where it is.
+  function animateNumber(el, from, to) {
     el.textContent = from;
-    let t0 = null;
-    let frame;
-    const step = now => {
-      t0 ??= now;
-      const t = Math.min((now - t0) / ms, 1);
-      if (t >= 1) { el.textContent = to; return; }
-      const eased = 1 - (1 - t) ** 3;
-      el.textContent = Math.round(from + (to - from) * eased);
-      frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
+    return tween(from, to, 900, v => { el.textContent = Math.round(v); }, () => { el.textContent = to; });
   }
 
   // ---- Fresh data for a tab left open ----
@@ -2602,10 +2603,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const lastTeamGame = completed[completed.length - 1];
     const where = g => (g.home_game ? "vs" : "@");
     let footer = last
-      ? `Last game: ${fmtDate(last.date, { month: "short", day: "numeric" })} ${where(last)} ${last.opponent_full} (${last.goals}G ${last.assists}A). `
+      ? `Last game: ${shortDate(last)} ${where(last)} ${last.opponent_full} (${last.goals}G ${last.assists}A). `
       : "";
     if (!lastTeamGame.played) {
-      footer += `Missed the Oilers' most recent game (${fmtDate(lastTeamGame.date, { month: "short", day: "numeric" })} ${where(lastTeamGame)} ${lastTeamGame.opponent_full}). `;
+      footer += `Missed the Oilers' most recent game (${shortDate(lastTeamGame)} ${where(lastTeamGame)} ${lastTeamGame.opponent_full}). `;
     }
     footer += `Projections assume he plays every remaining game at his current per-game pace.`;
     document.getElementById("footer").textContent = footer;

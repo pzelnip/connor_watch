@@ -162,20 +162,11 @@ const Core = (() => {
     return `${finished ? "Finished as" : "Would be"} ${nth}`;
   }
 
-  // Text for one game, shared by the season strip, the game log dropdown and
+  // Text for one game, shared by the season strip's flag, the game log dropdown and
   // the chart tooltip. Dates come in already formatted, so these don't depend
   // on the viewer's locale or time zone. A tentative game's stats come from
   // the box score because his game log hasn't caught up; each says so.
   const provisional = g => g.played && g.tentative;
-
-  // The result part of a strip cell's label: "2 points", "2 points,
-  // provisional", "did not play" or "upcoming".
-  function resultText(g) {
-    if (!g.completed) return "upcoming";
-    if (!g.played) return "did not play";
-    const pts = g.goals + g.assists;
-    return `${pts} ${plural(pts, "point")}${provisional(g) ? ", provisional" : ""}`;
-  }
 
   // A game log dropdown option: "Game 12 · Nov 3 @ VAN · 2 pts", ending in
   // "2 pts (provisional)" for a tentative game.
@@ -414,7 +405,7 @@ const Core = (() => {
   return {
     plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText,
     visitDelta, seasonRankText, whatIfTotal,
-    resultText, optionText, tooltipLine,
+    optionText, tooltipLine,
     localGameDay, isOtherDay, whenText, countdownParts, fmtDay, dueForCheck,
     seasonLabel, TEAMS, TEAM_COLORS, KEYS, enrichGames, computeStreaks, bestPerPlayer, rankRows, halfwayStats,
   };
