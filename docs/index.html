@@ -182,7 +182,7 @@
   /* The "Road to 200" dial: a 240-degree arc on a scale of 0 to 230 points,
      centred on (200, 190) with a radius of 165. Point v is at 150 + 240 * v / 230
      degrees, clockwise from 3 o'clock. Each arc has pathLength="230", so its
-     dash lengths are in points. The SVG's aspect ratio holds the space, and
+     dash lengths are in points (DIAL_MAX and dialAngle in core.js). The SVG's aspect ratio holds the space, and
      the label and number are laid over it, so they never move the page. */
   .dial-wrap { position: relative; max-width: 560px; margin: 0 auto; }
   .dial { position: relative; display: block; width: 100%; height: auto; aspect-ratio: 480 / 300; overflow: visible; }
@@ -293,8 +293,8 @@
   .whatif-on #dial-ghost { visibility: visible; }
   /* The payoff: past a milestone its label stays lit and the lamp rests brighter. */
   .dial-mark text { transform-box: fill-box; transform-origin: left center; }
-  .dial-wrap.at-goal #mark-200 text, .dial-wrap.at-goal #mark-200 .n,
-  .dial-wrap.past-record #mark-215 text, .dial-wrap.past-record #mark-215 .n { fill: var(--orange-hot); }
+  .dial-wrap.at-goal #mark-goal text, .dial-wrap.at-goal #mark-goal .n,
+  .dial-wrap.past-record #mark-record text, .dial-wrap.past-record #mark-record .n { fill: var(--orange-hot); }
   .dial-wrap.ready.at-goal .dial-lamp { opacity: .5; }
   .dial-wrap.ready.past-record .dial-lamp { opacity: .7; }
   /* One pulse of the thumb after the dial has settled, to say it can be dragged. */
@@ -772,7 +772,7 @@
   .strip .dnp { background: repeating-linear-gradient(135deg, var(--blue-light) 0 2px, transparent 2px 5px); }
   .strip .upcoming { background: none; box-shadow: inset 0 0 0 1px var(--border); }
   .strip .provisional { align-self: center; width: 4px; height: 4px; border-radius: 50%; background: var(--white); }
-  /* The shown game's marker, moved by setupGameLog(). */
+  /* The shown game's marker, moved by setupSkyline(). */
   .strip-marker {
     position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 2px; background: var(--white);
     pointer-events: none; transition: transform .22s cubic-bezier(0.22, 1, 0.36, 1);
@@ -839,8 +839,8 @@
             <path id="dial-proj" pathLength="230" d="M57.1,272.5A165,165 0 1 1 342.9,272.5" />
             <path id="dial-bank" pathLength="230" d="M57.1,272.5A165,165 0 1 1 342.9,272.5" />
             <g class="dial-mark"><line x1="297.6" y1="72.2" x2="312.9" y2="53.7" /><text x="320" y="34"><tspan class="n">153</tspan><tspan x="320" dy="1.1em">career best</tspan></text></g>
-            <g class="dial-mark" id="mark-200"><line x1="353" y1="186.5" x2="377" y2="186" /><text x="384" y="183"><tspan class="n">200</tspan><tspan x="384" dy="1.1em">the goal</tspan></text></g>
-            <g class="dial-mark" id="mark-215"><line x1="348.2" y1="227.9" x2="371.5" y2="233.9" /><text x="382" y="234"><tspan class="n">215</tspan><tspan x="382" dy="1.1em">Gretzky</tspan></text></g>
+            <g class="dial-mark" id="mark-goal"><line x1="353" y1="186.5" x2="377" y2="186" /><text x="384" y="183"><tspan class="n">200</tspan><tspan x="384" dy="1.1em">the goal</tspan></text></g>
+            <g class="dial-mark" id="mark-record"><line x1="348.2" y1="227.9" x2="371.5" y2="233.9" /><text x="382" y="234"><tspan class="n">215</tspan><tspan x="382" dy="1.1em">Gretzky</tspan></text></g>
             <!-- Moved to the dial's centre, so rotating the puck about the origin runs it along the arc.
                  The ghost tick marks the real projection during a what-if. -->
             <g transform="translate(200 190)"><line id="dial-ghost" x1="-132.5" y1="76.5" x2="-153.3" y2="88.5" /><circle id="dial-puck" cx="-142.9" cy="82.5" r="9" /></g>
@@ -1028,6 +1028,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Pure helpers from core.js (shared with the Node tests).
   const {
+    GOAL, RECORD, CAREER_BEST, DIAL_MAX, dialAngle,
     plural, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText,
     visitDelta, seasonRankText, whatIfTotal,
     optionText, tooltipLine, whenText, countdownParts, TEAM_COLORS, fmtDay, localGameDay, isOtherDay, dueForCheck,
@@ -1070,9 +1071,9 @@ document.addEventListener("DOMContentLoaded", () => {
   let projection = null;
   let bestOnly = false;
 
-  // The points bars' scale: 140 points is an empty bar, 215 a full one.
+  // The points bars' scale: 140 points is an empty bar, the record a full one.
   const BAR_MIN = 140;
-  const BAR_MAX = 215;
+  const BAR_MAX = RECORD;
   const barFrac = pts => Math.min(Math.max((pts - BAR_MIN) / (BAR_MAX - BAR_MIN), 0), 1);
 
   function ptsBar(r) {
@@ -1417,8 +1418,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const { pts1, rate1, paceThen, diff, second } = h;
 
     const badge = diff >= 0
-      ? `<span class="badge">${diff ? `+${diff} ahead of` : "Exactly on"} 200 pace</span>`
-      : `<span class="badge behind">${-diff} behind 200 pace</span>`;
+      ? `<span class="badge">${diff ? `+${diff} ahead of` : "Exactly on"} ${GOAL} pace</span>`
+      : `<span class="badge behind">${-diff} behind ${GOAL} pace</span>`;
 
     let note;
     if (!second.games) {
@@ -1665,9 +1666,9 @@ document.addEventListener("DOMContentLoaded", () => {
       const plotBottom = H - m.b;
       const narrow = W < 520;
       const REFS = [
-        { y: 153, label: narrow ? "153 career best" : "153 · McDavid's career best (2022–23)" },
-        { y: 200, label: "200" },
-        { y: 215, label: narrow ? "215 record" : "215 · Gretzky's record" },
+        { y: CAREER_BEST, label: `${CAREER_BEST} ${narrow ? "career best" : `· McDavid's career best (${BEST_SEASON.label})`}` },
+        { y: GOAL, label: String(GOAL) },
+        { y: RECORD, label: `${RECORD} ${narrow ? "record" : "· Gretzky's record"}` },
       ];
       const svg = svgEl("svg", {
         width: W, height: H, tabindex: 0, role: "img",
@@ -1895,21 +1896,15 @@ document.addEventListener("DOMContentLoaded", () => {
   // A game's date as "Nov 3".
   const shortDate = g => fmtDate(g.date, { month: "short", day: "numeric" });
 
-  function setupGameLog(allGames, completed) {
-    const select = document.getElementById("gl-select");
-    const prev = document.getElementById("gl-prev");
-    const next = document.getElementById("gl-next");
-    const body = document.getElementById("gl-body");
-
-    // Newest first in the dropdown.
-    select.innerHTML = completed.slice().reverse().map((g, i) => {
-      const idx = completed.length - 1 - i;
-      return `<option value="${idx}">${optionText(g, shortDate(g))}</option>`;
-    }).join("");
-
+  // The season strip above the game log. onSelect(idx, instant) is called
+  // when a game is chosen on it, with `instant` while dragging. Returns
+  // { mark, endDropIn }: mark(idx) moves the marker to a game, and
+  // endDropIn() finishes the entrance at once. Each idx is an index into
+  // `completed`.
+  function setupSkyline(allGames, completed, onSelect) {
     // Season strip: a column per scheduled game, a block per point (goals,
     // then assists), and a small gap at halfway. data-idx is the game's index
-    // in `completed`, which show() takes; upcoming games have none.
+    // in `completed`, which onSelect() takes; upcoming games have none.
     const strip = document.getElementById("strip");
     const MAX_BLOCKS = 6;
     function blocks(g) {
@@ -1932,27 +1927,12 @@ document.addEventListener("DOMContentLoaded", () => {
       document.getElementById("legend-provisional").hidden = false;
     }
 
-    // Slide from game to game. With `instant` (scrubbing) the card is replaced
-    // on the spot.
-    let lastIdx = null;
-    const swapGame = slideSwapper(body, 12);
-    function render(html, dir, instant) {
-      swapGame({
-        put: () => {
-          body.innerHTML = `<div class="gl-content">${html}</div>`;
-          watchLogos(body);
-        },
-        moving: () => [body.firstElementChild],
-        dir,
-        instant: instant || !body.firstElementChild,
-      });
-    }
-
     // Where each column is, relative to .skyline. Measured rather than worked
     // out, because of the gaps and the extra one at halfway.
     const skyline = document.getElementById("skyline");
     const marker = document.getElementById("strip-marker");
     const columns = [...strip.children];
+    let marked = null; // the game the marker is on
     let spots = []; // { mid, width } per column
     function measure() {
       const left = skyline.getBoundingClientRect().left;
@@ -1960,7 +1940,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const r = el.getBoundingClientRect();
         return { mid: r.left - left + r.width / 2, width: r.width };
       });
-      if (lastIdx !== null) placeMarker(lastIdx, false);
+      if (marked !== null) placeMarker(marked, false);
     }
 
     function placeMarker(idx, glide = true) {
@@ -1976,58 +1956,9 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
-    // Every way of choosing a game comes through here. idx is an index into
-    // `completed`.
-    function show(idx, instant = false) {
-      const g = completed[idx];
-      const dir = lastIdx === null ? 0 : Math.sign(idx - lastIdx);
-      placeMarker(idx, lastIdx !== null);
-      lastIdx = idx;
-      select.value = String(idx);
-      prev.disabled = idx === 0;
-      next.disabled = idx === completed.length - 1;
-
-      // Pace as it stood right after this game.
-      const upTo = completed.slice(0, idx + 1);
-      const gpThen = upTo.filter(x => x.played).length;
-      const ptsThen = g.total_points_to_date;
-      const paceThen = gpThen ? Math.round(projectAt(allGames, idx + 1)) : null;
-
-      const won = g.oilers_score > g.opponent_score;
-      const extraTime = g.decided_in && g.decided_in !== "REG" ? `<small>${g.decided_in}</small>` : "";
-      const result = g.oilers_score === null ? "" :
-        `<div class="gl-result ${won ? "win" : "loss"}">${won ? "W" : "L"} ${g.oilers_score}–${g.opponent_score}${extraTime}</div>`;
-
-      const stat = (k, v, hl) => `<div class="gl-stat${hl ? " hl" : ""}"><div class="v">${v}</div><div class="k">${k}</div></div>`;
-      const pm = g.plus_minus > 0 ? `+${g.plus_minus}` : g.plus_minus;
-
-      render(`
-        <div class="gl-top">
-          <span class="logo-box loading">${logoPicture(g.opponent_abbrev, g.opponent_full)}</span>
-          <div>
-            <div class="gl-opp">${g.home_game ? "vs" : "@"} ${g.opponent_full}${g.game_num === HALFWAY ? '<span class="badge">Halfway point</span>' : ""}${g.played && g.tentative ? '<span class="badge provisional">Provisional</span>' : ""}</div>
-            <div class="gl-meta">Game ${g.game_num} · ${fmtDate(g.date, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} · ${g.home_game ? "Home" : "Road"}</div>
-          </div>
-          ${result}
-        </div>
-        ${g.played ? `
-          <div class="gl-stats">
-            ${stat(plural(g.goals, "Goal"), g.goals)}
-            ${stat(plural(g.assists, "Assist"), g.assists)}
-            ${stat(plural(g.goals + g.assists, "Point"), g.goals + g.assists, true)}
-            ${stat("Season pts", ptsThen)}
-            ${stat("Pace after", paceThen ?? "–")}
-          </div>
-          <div class="gl-extra">
-            <span>Shots <b>${g.shots ?? "–"}</b></span>
-            <span>+/- <b>${pm ?? "–"}</b></span>
-            <span>TOI <b>${g.toi ?? "–"}</b></span>
-            <span>PP points <b>${g.power_play_points ?? "–"}</b></span>
-          </div>${g.tentative ? `
-          <p class="gl-provisional">Provisional: from the box score. His official game log hasn't been
-            updated yet, and PP points will appear when it is.</p>` : ""}` : `
-          <div class="gl-dnp">Did not play · season total stays at ${ptsThen} pts</div>`}
-      `, dir, instant);
+    function mark(idx) {
+      placeMarker(idx, marked !== null);
+      marked = idx;
     }
 
     // The blocks drop into place the first time the strip is seen.
@@ -2073,7 +2004,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!drag.onGame) return;
       while (i > 0 && columns[i].dataset.idx === undefined) i--;
       const idx = Number(columns[i].dataset.idx);
-      if (!Number.isNaN(idx) && idx !== lastIdx) show(idx, true);
+      if (!Number.isNaN(idx) && idx !== marked) onSelect(idx, true);
     }
 
     strip.addEventListener("pointerdown", e => {
@@ -2098,7 +2029,7 @@ document.addEventListener("DOMContentLoaded", () => {
     strip.addEventListener("pointerup", e => {
       if (drag && !drag.moving) {
         const { idx } = columns[nearestColumn(e.clientX)].dataset;
-        if (idx !== undefined && Number(idx) !== lastIdx) show(Number(idx));
+        if (idx !== undefined && Number(idx) !== marked) onSelect(Number(idx));
       }
       drag = null;
       if (e.pointerType !== "mouse") hideFlag();
@@ -2106,17 +2037,107 @@ document.addEventListener("DOMContentLoaded", () => {
     strip.addEventListener("pointercancel", () => { drag = null; hideFlag(); });
     strip.addEventListener("pointerleave", () => { if (!drag?.moving) hideFlag(); });
 
+    measure();
+    new ResizeObserver(measure).observe(strip);
+    return { mark, endDropIn };
+  }
+
+  // The game log card's HTML for one completed game. paceThen is the
+  // projection as it stood after it, or null before he'd played a game.
+  function gameDetails(g, paceThen) {
+    const won = g.oilers_score > g.opponent_score;
+    const extraTime = g.decided_in && g.decided_in !== "REG" ? `<small>${g.decided_in}</small>` : "";
+    const result = g.oilers_score === null ? "" :
+      `<div class="gl-result ${won ? "win" : "loss"}">${won ? "W" : "L"} ${g.oilers_score}–${g.opponent_score}${extraTime}</div>`;
+
+    const stat = (k, v, hl) => `<div class="gl-stat${hl ? " hl" : ""}"><div class="v">${v}</div><div class="k">${k}</div></div>`;
+    const pm = g.plus_minus > 0 ? `+${g.plus_minus}` : g.plus_minus;
+
+    return `
+      <div class="gl-top">
+        <span class="logo-box loading">${logoPicture(g.opponent_abbrev, g.opponent_full)}</span>
+        <div>
+          <div class="gl-opp">${g.home_game ? "vs" : "@"} ${g.opponent_full}${g.game_num === HALFWAY ? '<span class="badge">Halfway point</span>' : ""}${g.played && g.tentative ? '<span class="badge provisional">Provisional</span>' : ""}</div>
+          <div class="gl-meta">Game ${g.game_num} · ${fmtDate(g.date, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} · ${g.home_game ? "Home" : "Road"}</div>
+        </div>
+        ${result}
+      </div>
+      ${g.played ? `
+        <div class="gl-stats">
+          ${stat(plural(g.goals, "Goal"), g.goals)}
+          ${stat(plural(g.assists, "Assist"), g.assists)}
+          ${stat(plural(g.goals + g.assists, "Point"), g.goals + g.assists, true)}
+          ${stat("Season pts", g.total_points_to_date)}
+          ${stat("Pace after", paceThen ?? "–")}
+        </div>
+        <div class="gl-extra">
+          <span>Shots <b>${g.shots ?? "–"}</b></span>
+          <span>+/- <b>${pm ?? "–"}</b></span>
+          <span>TOI <b>${g.toi ?? "–"}</b></span>
+          <span>PP points <b>${g.power_play_points ?? "–"}</b></span>
+        </div>${g.tentative ? `
+        <p class="gl-provisional">Provisional: from the box score. His official game log hasn't been
+          updated yet, and PP points will appear when it is.</p>` : ""}` : `
+        <div class="gl-dnp">Did not play · season total stays at ${g.total_points_to_date} pts</div>`}
+    `;
+  }
+
+  function setupGameLog(allGames, completed) {
+    const select = document.getElementById("gl-select");
+    const prev = document.getElementById("gl-prev");
+    const next = document.getElementById("gl-next");
+    const body = document.getElementById("gl-body");
+
+    // Newest first in the dropdown.
+    select.innerHTML = completed.slice().reverse().map((g, i) => {
+      const idx = completed.length - 1 - i;
+      return `<option value="${idx}">${optionText(g, shortDate(g))}</option>`;
+    }).join("");
+
+    // Slide from game to game. With `instant` (scrubbing) the card is replaced
+    // on the spot.
+    let lastIdx = null;
+    const swapGame = slideSwapper(body, 12);
+    function render(html, dir, instant) {
+      swapGame({
+        put: () => {
+          body.innerHTML = `<div class="gl-content">${html}</div>`;
+          watchLogos(body);
+        },
+        moving: () => [body.firstElementChild],
+        dir,
+        instant: instant || !body.firstElementChild,
+      });
+    }
+
+    const skyline = setupSkyline(allGames, completed, show);
+
+    // Every way of choosing a game comes through here. idx is an index into
+    // `completed`.
+    function show(idx, instant = false) {
+      const g = completed[idx];
+      const dir = lastIdx === null ? 0 : Math.sign(idx - lastIdx);
+      lastIdx = idx;
+      skyline.mark(idx);
+      select.value = String(idx);
+      prev.disabled = idx === 0;
+      next.disabled = idx === completed.length - 1;
+
+      // Pace as it stood right after this game.
+      const anyPlayed = completed.slice(0, idx + 1).some(x => x.played);
+      const paceThen = anyPlayed ? Math.round(projectAt(allGames, idx + 1)) : null;
+      render(gameDetails(g, paceThen), dir, instant);
+    }
+
     select.addEventListener("change", () => show(Number(select.value)));
     // Focus stays on the arrow, so say which game it moved to. A change from
     // the select isn't announced: the screen reader reads the select itself.
     const announceGame = () => announce(select.selectedOptions[0].textContent);
     prev.addEventListener("click", () => { show(Number(select.value) - 1); announceGame(); });
     next.addEventListener("click", () => { show(Number(select.value) + 1); announceGame(); });
-    measure();
     show(completed.length - 1);
-    new ResizeObserver(measure).observe(strip);
     // For the chart: a game opened from there shows the finished skyline.
-    return idx => { endDropIn(); show(idx); };
+    return idx => { skyline.endDropIn(); show(idx); };
   }
 
   // Show the sticky copy of the headline number once the scoreboard is above
@@ -2164,7 +2185,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // ---- The hero dial ----
 
-  const DIAL_MAX = 230; // the end of the dial's scale, in points
   let dialToken = 0;
 
   // Draw the dial: `points` banked, and the puck and the fainter arc at
@@ -2178,9 +2198,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const bank = document.getElementById("dial-bank");
     const clamp = v => Math.min(Math.max(v, 0), DIAL_MAX);
     const place = (b, t) => {
-      bank.style.strokeDasharray = `${b} 460`;
-      document.getElementById("dial-proj").style.strokeDasharray = `${t} 460`;
-      document.getElementById("dial-puck").style.transform = `rotate(${(240 * t / DIAL_MAX).toFixed(3)}deg)`;
+      bank.style.strokeDasharray = `${b} ${2 * DIAL_MAX}`;
+      document.getElementById("dial-proj").style.strokeDasharray = `${t} ${2 * DIAL_MAX}`;
+      document.getElementById("dial-puck").style.transform = `rotate(${dialAngle(t).toFixed(3)}deg)`;
     };
     bank.classList.toggle("empty", points <= 0);
     wrap.classList.remove("sweep");
@@ -2211,38 +2231,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // ---- What if? ----
 
-  // The slider under the dial: pick a pace for the remaining games and the
-  // dial, number and rank line follow. Everything else on the page keeps to
-  // the real projection. stopCount stops a returning visitor's count-up.
-  function setupWhatIf({ points, remaining, perGame, projPoints, stopCount }) {
-    const row = document.getElementById("whatif-row");
-    if (!remaining) { row.hidden = true; return; }
-    const input = document.getElementById("whatif");
-    const marks = document.getElementById("whatif-marks");
+  // Lights the dial's milestones for a total, starting at `total`, and
+  // returns a function that does so for each new one. When it crosses a
+  // milestone, the lamp fires and the milestone's label pops. At most once a
+  // second, however fast someone scrubs: well under the three flashes a
+  // second of WCAG 2.3.1.
+  function milestoneLights(total) {
     const wrap = document.getElementById("dial-wrap");
     const lamp = document.getElementById("dial-lamp");
-
-    const min = Math.min(1, Math.floor(perGame));
-    const max = Math.max(3.5, Math.ceil(perGame) + 0.5);
-    // The slider only holds two decimals, so his real pace is a state of its
-    // own: rate is null there, and the total is projPoints itself.
-    const pace = Number(perGame.toFixed(2));
-    let rate = null;
-    let lastTotal = projPoints;
-    let pointer = false; // a pointer is moving the slider
-    let stopEasing;      // stops a "back to his pace" in progress
-
-    input.min = min;
-    input.max = max;
-    input.value = pace.toFixed(2);
-    input.disabled = false;
-    document.getElementById("dial-ghost").style.transform =
-      `rotate(${(240 * Math.min(projPoints, DIAL_MAX) / DIAL_MAX).toFixed(3)}deg)`;
-
-    // The lamp fires and the milestone's label pops when the total crosses
-    // it. At most once a second, however fast someone scrubs: well under the
-    // three flashes a second of WCAG 2.3.1.
+    let lastTotal = total;
     let lastFlash = -Infinity;
+
     function flash(markIds) {
       if (reduceMotion.matches || performance.now() - lastFlash < 1000) return;
       lastFlash = performance.now();
@@ -2255,15 +2254,76 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
-    function markMilestones(total) {
-      wrap.classList.toggle("at-goal", total >= 200);
-      wrap.classList.toggle("past-record", total > 215);
+    // The goal counts once it's reached, the record once it's beaten.
+    function light(now) {
+      wrap.classList.toggle("at-goal", now >= GOAL);
+      wrap.classList.toggle("past-record", now > RECORD);
       const crossed = [];
-      if (lastTotal < 200 && total >= 200) crossed.push("mark-200");
-      if (lastTotal <= 215 && total > 215) crossed.push("mark-215");
+      if (lastTotal < GOAL && now >= GOAL) crossed.push("mark-goal");
+      if (lastTotal <= RECORD && now > RECORD) crossed.push("mark-record");
       if (crossed.length) flash(crossed);
-      lastTotal = total;
+      lastTotal = now;
     }
+    light(total);
+    return light;
+  }
+
+  // The marks under the slider's track: his pace, and the pace that reaches
+  // each milestone. A label within 44px of an earlier one is dropped, leaving
+  // its tick. Redrawn when the track's width changes.
+  function drawPaceMarks({ points, remaining, perGame, min, max }) {
+    const marks = document.getElementById("whatif-marks");
+    const stops = [
+      { rate: perGame, text: "His pace" },
+      ...[GOAL, RECORD].filter(goal => points < goal)
+        .map(goal => ({ rate: (goal - points) / remaining, text: String(goal) })),
+    ].filter(s => s.rate >= min && s.rate <= max);
+    function draw() {
+      const travel = marks.clientWidth - 28;
+      const labelled = [];
+      marks.replaceChildren(...stops.map(s => {
+        const f = (s.rate - min) / (max - min);
+        const el = document.createElement("span");
+        el.style.setProperty("--f", f.toFixed(4));
+        if (labelled.every(x => Math.abs(x - f * travel) >= 44)) {
+          el.textContent = s.text;
+          labelled.push(f * travel);
+        }
+        return el;
+      }));
+    }
+    draw();
+    let width = marks.clientWidth;
+    new ResizeObserver(() => {
+      if (marks.clientWidth !== width) { width = marks.clientWidth; draw(); }
+    }).observe(marks);
+  }
+
+  // The slider under the dial: pick a pace for the remaining games and the
+  // dial, number and rank line follow. Everything else on the page keeps to
+  // the real projection. stopCount stops a returning visitor's count-up.
+  function setupWhatIf({ points, remaining, perGame, projPoints, stopCount }) {
+    const row = document.getElementById("whatif-row");
+    if (!remaining) { row.hidden = true; return; }
+    const input = document.getElementById("whatif");
+
+    const min = Math.min(1, Math.floor(perGame));
+    const max = Math.max(3.5, Math.ceil(perGame) + 0.5);
+    // The slider only holds two decimals, so his real pace is a state of its
+    // own: rate is null there, and the total is projPoints itself.
+    const pace = Number(perGame.toFixed(2));
+    let rate = null;
+    let pointer = false; // a pointer is moving the slider
+    let stopEasing;      // stops a "back to his pace" in progress
+
+    const lightMilestones = milestoneLights(projPoints);
+
+    input.min = min;
+    input.max = max;
+    input.value = pace.toFixed(2);
+    input.disabled = false;
+    document.getElementById("dial-ghost").style.transform =
+      `rotate(${dialAngle(projPoints).toFixed(3)}deg)`;
 
     function setValueText(total) {
       input.setAttribute("aria-valuetext", rate === null
@@ -2275,7 +2335,7 @@ document.addEventListener("DOMContentLoaded", () => {
       rate = next;
       const total = rate === null ? projPoints : whatIfTotal(points, remaining, rate);
       renderHero({ points, total, rate });
-      markMilestones(total);
+      lightMilestones(total);
       if (!quiet) setValueText(total);
     }
 
@@ -2332,35 +2392,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }, finish);
     });
 
-    // Marks under the track: his pace, and the pace that reaches each
-    // milestone. A label within 44px of an earlier one is dropped, leaving
-    // its tick.
-    const needed = goal => (goal - points) / remaining;
-    const stops = [
-      { rate: perGame, text: "His pace" },
-      ...[200, 215].filter(goal => points < goal).map(goal => ({ rate: needed(goal), text: String(goal) })),
-    ].filter(s => s.rate >= min && s.rate <= max);
-    function drawMarks() {
-      const travel = marks.clientWidth - 28;
-      const labelled = [];
-      marks.replaceChildren(...stops.map(s => {
-        const f = (s.rate - min) / (max - min);
-        const el = document.createElement("span");
-        el.style.setProperty("--f", f.toFixed(4));
-        if (labelled.every(x => Math.abs(x - f * travel) >= 44)) {
-          el.textContent = s.text;
-          labelled.push(f * travel);
-        }
-        return el;
-      }));
-    }
-    drawMarks();
-    let marksWidth = marks.clientWidth;
-    new ResizeObserver(() => {
-      if (marks.clientWidth !== marksWidth) { marksWidth = marks.clientWidth; drawMarks(); }
-    }).observe(marks);
-
-    markMilestones(projPoints);
+    drawPaceMarks({ points, remaining, perGame, min, max });
     setValueText(projPoints);
     if (!reduceMotion.matches) row.classList.add("hint");
   }
@@ -2530,9 +2562,9 @@ document.addEventListener("DOMContentLoaded", () => {
       chaseText({ points, projPoints, remaining, perGame });
 
     // Points banked toward 200 (solid) and where the pace projects (faded).
-    document.getElementById("goal-track").setAttribute("aria-valuenow", Math.min(points, 200));
+    document.getElementById("goal-track").setAttribute("aria-valuenow", Math.min(points, GOAL));
     document.getElementById("goal-track").setAttribute("aria-label",
-      `${points} of 200 points banked, ${projPoints} projected`);
+      `${points} of ${GOAL} points banked, ${projPoints} projected`);
     document.getElementById("goal-label").textContent = `${points} banked`;
     setupWhatIf({ points, remaining, perGame, projPoints, stopCount });
 
@@ -2540,7 +2572,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("mini-num").textContent = projPoints;
     document.getElementById("mini-sub").textContent =
       `${points} pts · ${perGame.toFixed(2)}/g · game ${completed.length}/${games.length}`;
-    document.getElementById("mini-bar").style.width = `${Math.min(points / 200, 1) * 100}%`;
+    document.getElementById("mini-bar").style.width = `${Math.min(points / GOAL, 1) * 100}%`;
     startMiniScoreboard();
 
     document.getElementById("cards").innerHTML =

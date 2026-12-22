@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
-const { plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText, seasonLabel, dueForCheck, whatIfTotal } = require("../../docs/core.js");
+const { dialAngle, plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText, seasonLabel, dueForCheck, whatIfTotal } = require("../../docs/core.js");
 
 // Shared with tests/test_prerender.py, so core.js and prerender.py are checked
 // against the same expected numbers and text.
@@ -220,4 +220,12 @@ test("dueForCheck: not under the gap, then at and past it", () => {
   assert.equal(dueForCheck(last, last + 599999, 600000), false);
   assert.equal(dueForCheck(last, last + 600000, 600000), true);
   assert.equal(dueForCheck(last, last + 900000, 600000), true);
+});
+
+test("dialAngle covers 240 degrees and stops at the ends", () => {
+  assert.equal(dialAngle(0), 0);
+  assert.equal(dialAngle(115), 120);
+  assert.equal(dialAngle(230), 240);
+  assert.equal(dialAngle(-5), 0);
+  assert.equal(dialAngle(300), 240);
 });

@@ -26,3 +26,25 @@ test("every element the script looks up by id exists", () => {
   assert.ok(ids.size > 10);
   assert.deepEqual([...ids].filter(id => !markup.includes(`id="${id}"`)), []);
 });
+
+test("the dial's marks sit where dialAngle puts them", () => {
+  // The dial is centred on (200, 190) and starts at 150 degrees, clockwise
+  // from 3 o'clock.
+  const marks = [...page.matchAll(
+    /<g class="dial-mark"[^>]*><line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)" \/>.*?class="n">(\d+)</g)];
+  assert.deepEqual(marks.map(m => Number(m[5])), [Core.CAREER_BEST, Core.GOAL, Core.RECORD]);
+  for (const [, x1, y1, x2, y2, points] of marks) {
+    for (const [x, y] of [[x1, y1], [x2, y2]]) {
+      const drawn = (Math.atan2(y - 190, x - 200) * 180 / Math.PI + 360 - 150) % 360;
+      assert.ok(Math.abs(drawn - Core.dialAngle(Number(points))) < 0.5, `${points} is drawn at ${drawn}`);
+    }
+  }
+  const lengths = [...page.matchAll(/<path [^>]*pathLength="(\d+)"/g)].map(m => Number(m[1]));
+  assert.deepEqual(new Set(lengths), new Set([Core.DIAL_MAX]));
+});
+
+test("the milestones match the history table and his best season", () => {
+  const table = [...script.match(/const HISTORY = \[([\s\S]*?)\];/)[1].matchAll(/pts: (\d+)/g)].map(m => Number(m[1]));
+  assert.equal(Math.max(...table), Core.RECORD);
+  assert.equal(Core.BEST_SEASON.points.reduce((a, b) => a + b), Core.CAREER_BEST);
+});

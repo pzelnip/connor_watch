@@ -3,6 +3,18 @@
 // comes in as an argument. index.html loads this as a classic script before
 // its own, and Node loads it with require().
 const Core = (() => {
+  // The totals he's chasing or measured against, in points.
+  const GOAL = 200;
+  const RECORD = 215;      // Gretzky, 1985–86
+  const CAREER_BEST = 153; // his 2022–23 (BEST_SEASON below)
+
+  // The hero's dial: its scale runs from 0 to DIAL_MAX points over a
+  // 240-degree arc. dialAngle is how far along it a total is, in degrees,
+  // stopping at the ends. index.html's SVG has its arcs and marks drawn to
+  // match; tests/js/page.test.js checks the marks.
+  const DIAL_MAX = 230;
+  const dialAngle = points => 240 * Math.min(Math.max(points, 0), DIAL_MAX) / DIAL_MAX;
+
   // "1 Goal" vs "0 Goals" / "2 Goals".
   const plural = (n, word) => (n === 1 ? word : `${word}s`);
 
@@ -119,21 +131,21 @@ const Core = (() => {
   // Returns HTML. s is { points, projPoints, remaining, perGame }.
   function chaseText({ points, projPoints, remaining, perGame }) {
     if (remaining === 0) {
-      if (points > 215) return `Finished with <b>${points}</b>, a new NHL record.`;
-      if (points === 215) return `Finished with <b>215</b>, level with Gretzky's record.`;
-      if (points >= 200) return `Finished with <b>${points}</b>, <b>${215 - points}</b> short of Gretzky's 215.`;
-      return `Finished with <b>${points}</b>, <b>${200 - points}</b> short of 200.`;
+      if (points > RECORD) return `Finished with <b>${points}</b>, a new NHL record.`;
+      if (points === RECORD) return `Finished with <b>${RECORD}</b>, level with Gretzky's record.`;
+      if (points >= GOAL) return `Finished with <b>${points}</b>, <b>${RECORD - points}</b> short of Gretzky's ${RECORD}.`;
+      return `Finished with <b>${points}</b>, <b>${GOAL - points}</b> short of ${GOAL}.`;
     }
     const games = `<b>${remaining}</b> ${plural(remaining, "game")}`;
-    if (points > 215) return `<b>${points}</b> points: past Gretzky's record of 215 with ${games} to go.`;
-    if (points === 215) return `<b>215</b> points: level with Gretzky's record with ${games} to go.`;
-    if (projPoints > 200) {
-      const toRecord = 215 - points;
-      return `On pace for <b>200+</b>. Gretzky's record (215) needs <b>${toRecord}</b> more in ${games} ` +
+    if (points > RECORD) return `<b>${points}</b> points: past Gretzky's record of ${RECORD} with ${games} to go.`;
+    if (points === RECORD) return `<b>${RECORD}</b> points: level with Gretzky's record with ${games} to go.`;
+    if (projPoints > GOAL) {
+      const toRecord = RECORD - points;
+      return `On pace for <b>${GOAL}+</b>. Gretzky's record (${RECORD}) needs <b>${toRecord}</b> more in ${games} ` +
         `(<b>${(toRecord / remaining).toFixed(2)}</b> per game).`;
     }
-    const need = 200 - points;
-    return `To reach 200 he needs <b>${need}</b> more points in ${games} ` +
+    const need = GOAL - points;
+    return `To reach ${GOAL} he needs <b>${need}</b> more points in ${games} ` +
       `(<b>${(need / remaining).toFixed(2)}</b> per game, against his <b>${perGame.toFixed(2)}</b>).`;
   }
 
@@ -387,7 +399,7 @@ const Core = (() => {
     const pts1 = half.total_points_to_date;
     const rate1 = gp1 ? pts1 / gp1 : 0;
     const paceThen = Math.round(pts1 + rate1 * halfway);
-    const diff = pts1 - 200 / 2;
+    const diff = pts1 - GOAL / 2;
 
     const second = completed.slice(halfway);
     const gp2 = second.filter(g => g.played).length;
@@ -403,6 +415,7 @@ const Core = (() => {
   }
 
   return {
+    GOAL, RECORD, CAREER_BEST, DIAL_MAX, dialAngle,
     plural, project, projectAt, BEST_SEASON, paceSeries, chartStops, bestSeasonLine, projectSplit, heroNote, chaseText,
     visitDelta, seasonRankText, whatIfTotal,
     optionText, tooltipLine,

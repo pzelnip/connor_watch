@@ -103,8 +103,9 @@ fail the run instead of skipping the JavaScript tests.
 `tests/js/season.test.js` covers the season logic the page draws from, which
 also lives in `core.js`: turning `games.json` into full game objects, point
 streaks, the history table's ranking, and the halfway-mark numbers.
-`tests/js/page.test.js` checks that the page's script parses, and that the
-`core.js` names and element ids it uses exist.
+`tests/js/page.test.js` checks that the page's script parses, that the
+`core.js` names and element ids it uses exist, and that the hero dial's drawn
+marks match the milestones in `core.js`.
 
 The code that draws the page is covered by a separate browser smoke test,
 `tests/smoke/smoke_page.py`, which `run_tests.sh` doesn't run. It loads the
