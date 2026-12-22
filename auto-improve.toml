@@ -2,13 +2,13 @@
 # Not settable here: --cleanup, --dry-run, --generate-config, --watch, --yolo.
 
 # harness and model for the plan phase (claude/opencode); model passed verbatim
-plan = "claude:claude-opus-5-5"
+plan = "claude:claude-opus-5-6"
 
 # harness and model for the critique phase (claude/opencode); model passed verbatim
 critique = "opencode:opencode/big-pickle"
 
 # harness and model for the implement phase (claude/opencode); model passed verbatim
-implement = "claude:claude-opus-5-5"
+implement = "claude:claude-opus-5-6"
 
 # max critique/revise cycles (default 2)
 rounds = 2
