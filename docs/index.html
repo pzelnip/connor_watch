@@ -1144,6 +1144,73 @@ document.addEventListener("DOMContentLoaded", () => {
     return () => cancelAnimationFrame(frame);
   }
 
+  // Slide between two versions of a card's content: the old fades and slides
+  // out, the new comes in from the direction of travel, and `body` eases to
+  // its new height. `shift` is how far they slide, in px. Returns
+  // swap({ put, moving, dir, instant }): put() writes the new content,
+  // moving() lists the elements that slide (called again after put()), dir is
+  // 1 or -1, and instant skips the animation, as reduced motion does.
+  function slideSwapper(body, shift) {
+    const OUT_MS = 120;
+    let token = 0;
+    return ({ put, moving, dir, instant }) => {
+      const mine = ++token;
+      if (instant || reduceMotion.matches) {
+        for (const a of body.getAnimations()) a.cancel(); // a height change under way
+        put();
+        return;
+      }
+      // Single keyframe = animate from wherever it is now (smooth on rapid clicks).
+      // The swap runs on a timer rather than the animation's `finished` promise,
+      // which can stall (e.g. animations paused in a background tab).
+      for (const el of moving()) {
+        el.animate([{ opacity: 0, transform: `translateX(${-dir * shift}px)` }],
+          { duration: OUT_MS, easing: "ease-in", fill: "forwards" });
+      }
+      setTimeout(() => {
+        if (mine !== token) return; // a newer switch took over
+        const h0 = body.offsetHeight;
+        put();
+        const h1 = body.offsetHeight;
+        if (h0 !== h1) {
+          body.classList.add("resizing");
+          body.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 200, easing: "ease-out" });
+          setTimeout(() => body.classList.remove("resizing"), 200);
+        }
+        for (const el of moving()) {
+          el.animate(
+            [{ opacity: 0, transform: `translateX(${dir * shift}px)` }, { opacity: 1, transform: "none" }],
+            { duration: 180, easing: "ease-out" });
+        }
+      }, OUT_MS);
+    };
+  }
+
+  // A CSS entrance, played once, the first time `host` is seen: the `pending`
+  // class holds its start state, adding `play` runs the transitions, and both
+  // come off after `ms`. A timer ends it rather than transitionend, which can
+  // stall. Returns a function that ends it at once, played or not. Does
+  // nothing with reduced motion.
+  function playWhenSeen(host, { pending, play, ms, threshold }) {
+    if (reduceMotion.matches || !("IntersectionObserver" in window)) return () => {};
+    let timer = null;
+    const io = new IntersectionObserver(entries => {
+      if (!entries.some(e => e.isIntersecting)) return;
+      io.disconnect();
+      host.getBoundingClientRect(); // make sure the start state is styled
+      host.classList.add(play);
+      timer = setTimeout(end, ms);
+    }, { threshold });
+    function end() {
+      io.disconnect();
+      clearTimeout(timer);
+      host.classList.remove(pending, play);
+    }
+    host.classList.add(pending);
+    io.observe(host);
+    return end;
+  }
+
   let swapToken = 0;
 
   // Animated tbody swap: fade out leaving rows, then FLIP-slide rows present
@@ -1448,13 +1515,12 @@ document.addEventListener("DOMContentLoaded", () => {
   // The card opens on the next game; its arrows step through the rest of the
   // schedule, and the button between them jumps back to the next game.
   let lastUpcomingIdx = null;
-  let upcomingSwapToken = 0;
+  const swapUpcoming = slideSwapper(document.querySelector("#next-game .ng-body"), 24);
   function renderNextGame(games) {
     const el = document.getElementById("next-game");
     upcoming = games.filter(x => !x.completed);
     if (!upcoming.length) { nextGame = null; el.hidden = true; stopCountdown(); return; }
     lastUpcomingIdx = null;
-    upcomingSwapToken = 0;
     const prev = document.getElementById("ng-prev");
     const next = document.getElementById("ng-next");
     prev.addEventListener("click", () => announce(showUpcoming(upcomingIdx - 1)));
@@ -1485,7 +1551,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const label = upcomingIdx === 0 ? "Next game" : "Upcoming";
     const opp = `${g.home_game ? "vs" : "@"} ${g.opponent_full}`;
     const day = fmtDay(localGameDay(g), { weekday: "short", month: "short", day: "numeric" });
-    const body = document.querySelector("#next-game .ng-body");
     const first = lastUpcomingIdx === null;
     const dir = first ? 0 : Math.sign(upcomingIdx - lastUpcomingIdx);
     lastUpcomingIdx = upcomingIdx;
@@ -1506,7 +1571,6 @@ document.addEventListener("DOMContentLoaded", () => {
     // Only the opponent's crest and the text are swapped, and slide: the
     // Oilers' crest and glow stay still, unless the game is on the other
     // side of home/road, when the crest slides too as it changes sides.
-    const token = ++upcomingSwapToken;
     const card = document.getElementById("next-game");
     const crest = document.getElementById("ng-crest");
     const text = document.getElementById("ng-text");
@@ -1523,33 +1587,7 @@ document.addEventListener("DOMContentLoaded", () => {
       setOppGlow(TEAM_COLORS[g.opponent_abbrev] ?? "var(--blue-light)");
       watchLogos(crest);
     };
-    if (reduceMotion.matches || first) { put(); }
-    else {
-      // Single keyframe = animate from wherever it is now (smooth on rapid clicks).
-      // The swap runs on a timer rather than the animation's `finished` promise,
-      // which can stall (e.g. animations paused in a background tab).
-      const OUT_MS = 120;
-      for (const el of moving()) {
-        el.animate([{ opacity: 0, transform: `translateX(${-dir * 24}px)` }],
-          { duration: OUT_MS, easing: "ease-in", fill: "forwards" });
-      }
-      setTimeout(() => {
-        if (token !== upcomingSwapToken) return; // a newer switch took over
-        const h0 = body.offsetHeight;
-        put();
-        const h1 = body.offsetHeight;
-        if (h0 !== h1) {
-          body.classList.add("resizing");
-          body.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 200, easing: "ease-out" });
-          setTimeout(() => body.classList.remove("resizing"), 200);
-        }
-        for (const el of moving()) {
-          el.animate(
-            [{ opacity: 0, transform: `translateX(${dir * 24}px)` }, { opacity: 1, transform: "none" }],
-            { duration: 180, easing: "ease-out" });
-        }
-      }, OUT_MS);
-    }
+    swapUpcoming({ put, moving, dir, instant: first });
     return `${label} · Game ${g.game_num}, ${opp}, ${day}, ${when}`;
   }
 
@@ -1615,23 +1653,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const host = document.getElementById("pace-chart");
     const tip = document.getElementById("pace-tip");
     let active = points.length - 1;
-    // Draw-in: the first time the chart is seen, unless motion is reduced.
-    let drawnIn = reduceMotion.matches || !("IntersectionObserver" in window);
-    let introTimer = null;
-
-    // Run the draw-in on the SVG that's in the DOM now. The start state is
-    // already applied (.intro-pending), so adding .intro-play starts the CSS
-    // transitions. A timer, not transitionend, ends it, as the game log's
-    // swap avoids stalled `finished` promises.
-    function playIntro() {
-      host.getBoundingClientRect(); // make sure the start state is styled
-      host.classList.add("intro-play");
-      introTimer = setTimeout(endIntro, 1600);
-    }
-    function endIntro() {
-      clearTimeout(introTimer);
-      host.classList.remove("intro-pending", "intro-play");
-    }
+    let endIntro = () => {}; // set after the first draw, below
 
     function draw() {
       // A redraw mid-intro shows the final chart instead.
@@ -1832,20 +1854,11 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     }
 
-    // Hold the start state from the first draw, so the chart never shows
-    // whole and then snaps back. The class is on the host, so redraws
-    // before the intro plays keep it. The observer is never re-armed.
-    if (!drawnIn) host.classList.add("intro-pending");
+    // The draw-in. Its classes are on the host, so a redraw before it plays
+    // keeps the start state.
     draw();
-    if (!drawnIn) {
-      const io = new IntersectionObserver(entries => {
-        if (!entries.some(e => e.isIntersecting)) return;
-        io.disconnect();
-        drawnIn = true;
-        playIntro();
-      }, { threshold: 0.3 });
-      io.observe(host);
-    }
+    endIntro = playWhenSeen(host,
+      { pending: "intro-pending", play: "intro-play", ms: 1600, threshold: 0.3 });
     let lastW = host.clientWidth;
     new ResizeObserver(() => {
       if (host.clientWidth !== lastW) { lastW = host.clientWidth; draw(); }
@@ -1919,42 +1932,20 @@ document.addEventListener("DOMContentLoaded", () => {
       document.getElementById("legend-provisional").hidden = false;
     }
 
-    // Crossfade between games: old content fades/slides out, new content
-    // fades/slides in from the direction of travel; the card eases to its new height.
-    // With `instant` (scrubbing) it's replaced on the spot.
+    // Slide from game to game. With `instant` (scrubbing) the card is replaced
+    // on the spot.
     let lastIdx = null;
-    let swapToken = 0;
+    const swapGame = slideSwapper(body, 12);
     function render(html, dir, instant) {
-      const token = ++swapToken;
-      const old = body.firstElementChild;
-      const put = () => {
-        body.innerHTML = `<div class="gl-content">${html}</div>`;
-        watchLogos(body);
-      };
-      if (!old || reduceMotion.matches || instant) {
-        for (const a of body.getAnimations()) a.cancel(); // a height change under way
-        put();
-        return;
-      }
-
-      // Single keyframe = animate from wherever it is now (smooth on rapid clicks).
-      // The swap runs on a timer rather than the animation's `finished` promise,
-      // which can stall (e.g. animations paused in a background tab).
-      const OUT_MS = 120;
-      old.animate([{ opacity: 0, transform: `translateX(${-dir * 12}px)` }],
-        { duration: OUT_MS, easing: "ease-in", fill: "forwards" });
-      setTimeout(() => {
-        if (token !== swapToken) return; // a newer switch took over
-        const h0 = body.offsetHeight;
-        put();
-        const h1 = body.offsetHeight;
-        if (h0 !== h1) {
-          body.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 200, easing: "ease-out" });
-        }
-        body.firstElementChild.animate(
-          [{ opacity: 0, transform: `translateX(${dir * 12}px)` }, { opacity: 1, transform: "none" }],
-          { duration: 180, easing: "ease-out" });
-      }, OUT_MS);
+      swapGame({
+        put: () => {
+          body.innerHTML = `<div class="gl-content">${html}</div>`;
+          watchLogos(body);
+        },
+        moving: () => [body.firstElementChild],
+        dir,
+        instant: instant || !body.firstElementChild,
+      });
     }
 
     // Where each column is, relative to .skyline. Measured rather than worked
@@ -2039,26 +2030,9 @@ document.addEventListener("DOMContentLoaded", () => {
       `, dir, instant);
     }
 
-    // The blocks drop into place the first time the strip is seen. As with
-    // the chart, a timer ends it rather than transitionend.
-    let dropObserver = null;
-    let dropTimer = null;
-    function endDropIn() {
-      dropObserver?.disconnect();
-      clearTimeout(dropTimer);
-      strip.classList.remove("drop-pending", "drop-play");
-    }
-    if (!reduceMotion.matches && "IntersectionObserver" in window) {
-      strip.classList.add("drop-pending");
-      dropObserver = new IntersectionObserver(entries => {
-        if (!entries.some(e => e.isIntersecting)) return;
-        dropObserver.disconnect();
-        strip.getBoundingClientRect(); // make sure the start state is styled
-        strip.classList.add("drop-play");
-        dropTimer = setTimeout(endDropIn, 1400);
-      }, { threshold: 0.4 });
-      dropObserver.observe(strip);
-    }
+    // The blocks drop into place the first time the strip is seen.
+    const endDropIn = playWhenSeen(strip,
+      { pending: "drop-pending", play: "drop-play", ms: 1400, threshold: 0.4 });
 
     // Hovering names the nearest game in a flag; clicking opens it; dragging
     // flips through them. Nothing here announces: it's all aria-hidden.
@@ -2221,6 +2195,20 @@ document.addEventListener("DOMContentLoaded", () => {
     }));
   }
 
+  // Everything in the hero that depends on the final total: his real
+  // projection, or with `rate` the slider's what-if at that many points a
+  // game. `finished` is true once no games remain; `animate` sweeps the dial.
+  function renderHero({ points, total, rate = null, finished = false, animate = false }) {
+    const whatIf = rate !== null;
+    document.querySelector(".scoreboard").classList.toggle("whatif-on", whatIf);
+    document.getElementById("proj-label").textContent =
+      whatIf ? `If he scores ${rate.toFixed(2)} a game` : "Projected points";
+    document.getElementById("proj-points").textContent = total;
+    document.getElementById("hero-rank").textContent = seasonRankText(total, HISTORY.map(r => r.pts), finished);
+    document.getElementById("goal-proj-label").textContent = `${total} ${whatIf ? "what if" : "projected"}`;
+    setDial(points, total, animate);
+  }
+
   // ---- What if? ----
 
   // The slider under the dial: pick a pace for the remaining games and the
@@ -2233,7 +2221,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const marks = document.getElementById("whatif-marks");
     const wrap = document.getElementById("dial-wrap");
     const lamp = document.getElementById("dial-lamp");
-    const historyPts = HISTORY.map(r => r.pts);
 
     const min = Math.min(1, Math.floor(perGame));
     const max = Math.max(3.5, Math.ceil(perGame) + 0.5);
@@ -2286,15 +2273,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function apply(next, quiet = false) {
       rate = next;
-      const away = rate !== null;
-      const total = away ? whatIfTotal(points, remaining, rate) : projPoints;
-      document.querySelector(".scoreboard").classList.toggle("whatif-on", away);
-      document.getElementById("proj-label").textContent =
-        away ? `If he scores ${rate.toFixed(2)} a game` : "Projected points";
-      document.getElementById("proj-points").textContent = total;
-      document.getElementById("hero-rank").textContent = seasonRankText(total, historyPts, false);
-      document.getElementById("goal-proj-label").textContent = away ? `${total} what if` : `${total} projected`;
-      setDial(points, total, false);
+      const total = rate === null ? projPoints : whatIfTotal(points, remaining, rate);
+      renderHero({ points, total, rate });
       markMilestones(total);
       if (!quiet) setValueText(total);
     }
@@ -2528,14 +2508,13 @@ document.addEventListener("DOMContentLoaded", () => {
     // writes it. The new one is saved once the page has rendered (below).
     const seen = { completed: completed.length, points, proj: projPoints };
     const delta = visitDelta(readLastSeen(), seen);
-    const heroNum = document.getElementById("proj-points");
-    // The prerendered number paints first. Count up only for a returning
-    // visitor whose projection changed; otherwise just write it.
+    renderHero({
+      points, total: projPoints, finished: remaining === 0, animate: !reduceMotion.matches,
+    });
+    // Count up only for a returning visitor whose projection changed.
     let stopCount;
     if (delta && delta.from !== projPoints && !reduceMotion.matches) {
-      stopCount = animateNumber(heroNum, delta.from, projPoints);
-    } else {
-      heroNum.textContent = projPoints;
+      stopCount = animateNumber(document.getElementById("proj-points"), delta.from, projPoints);
     }
     if (delta) {
       const chip = document.getElementById("visit-delta");
@@ -2550,16 +2529,11 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("chase").innerHTML =
       chaseText({ points, projPoints, remaining, perGame });
 
-    document.getElementById("hero-rank").textContent =
-      seasonRankText(projPoints, HISTORY.map(r => r.pts), remaining === 0);
-
     // Points banked toward 200 (solid) and where the pace projects (faded).
     document.getElementById("goal-track").setAttribute("aria-valuenow", Math.min(points, 200));
     document.getElementById("goal-track").setAttribute("aria-label",
       `${points} of 200 points banked, ${projPoints} projected`);
     document.getElementById("goal-label").textContent = `${points} banked`;
-    document.getElementById("goal-proj-label").textContent = `${projPoints} projected`;
-    setDial(points, projPoints, !reduceMotion.matches);
     setupWhatIf({ points, remaining, perGame, projPoints, stopCount });
 
     // The same numbers, kept in view once the hero scrolls away.
