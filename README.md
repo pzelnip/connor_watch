@@ -104,9 +104,23 @@ fail the run instead of skipping the JavaScript tests.
 also lives in `core.js`: turning `games.json` into full game objects, point
 streaks, the history table's ranking, and the halfway-mark numbers.
 `tests/js/page.test.js` checks that the page's script parses, and that the
-`core.js` names and element ids it uses exist. Beyond that, the code
-that draws the page (the DOM, formatting and animation in `index.html`) isn't
-covered by the tests, so check it by hand with `./dev_server.sh`.
+`core.js` names and element ids it uses exist.
+
+The code that draws the page is covered by a separate browser smoke test,
+`tests/smoke/smoke_page.py`, which `run_tests.sh` doesn't run. It loads the
+page in Chromium with a made-up season and tries the slider, the next-game
+arrows, the skyline and the history table's toggle:
+
+```sh
+make smoke
+```
+
+It needs uv, which fetches Playwright; Playwright then downloads Chromium the
+first time. CI runs it in its own workflow
+([`.github/workflows/smoke.yml`](.github/workflows/smoke.yml)), when the page
+or the test changes but not for data updates, and a failure doesn't block a
+deploy. It doesn't check how the page looks or how the animations play, so
+check those by hand with `./dev_server.sh`.
 
 ### Python version
 
@@ -124,6 +138,7 @@ The `Makefile` wraps the scripts above:
 
 ```sh
 make test   # run the Python and JavaScript tests
+make smoke  # test the page in a real browser (needs uv, which fetches Playwright)
 make lint   # lint the shell scripts (shellcheck) and Python (ruff); CI runs this too
             # (needs shellcheck, and uv or pipx to fetch the pinned ruff)
 make run    # serve the site locally and open it in a browser
@@ -350,8 +365,9 @@ Only one run works at a time. A run takes a lock, the `.update.lock/` folder
 | `scripts/fetch_fonts.sh`       | Re-downloads the fonts; `--refresh` gets new ones              |
 | `scripts/timelapse.py`         | Renders a video of the site through its history                |
 | `run_tests.sh`                 | Runs the Python and JavaScript tests                           |
-| `Makefile`                     | Targets: `test`, `lint`, `run`, `preview`, `build`, `timelapse`, `clean` |
+| `Makefile`                     | Targets: `test`, `smoke`, `lint`, `run`, `preview`, `build`, `timelapse`, `clean` |
 | `tests/`                       | Python tests, and JavaScript tests in `tests/js/`              |
+| `tests/smoke/`                 | Browser smoke test (`make smoke`)                              |
 | `tests/fixtures/`              | Test cases shared by the Python and JavaScript tests           |
 | `tests/test_versions.py`       | Checks the two Python version pins match                       |
 | `.tool-versions`               | Node and Python versions, for asdf, mise and CI                |
@@ -360,6 +376,7 @@ Only one run works at a time. A run takes a lock, the `.update.lock/` folder
 | `.gitignore`                   | Ignores local-only files (listed below the table)              |
 | `.vscode/`                     | VS Code tasks, and a `settings.json.template` to copy          |
 | `.github/workflows/tests.yml`  | Runs the tests on branch pushes (and for deploys)              |
+| `.github/workflows/smoke.yml`  | Runs the browser smoke test when the page changes              |
 | `.github/workflows/deploy.yml` | Tests, then deploys `docs/` to GitHub Pages                    |
 | `CLAUDE.md`                    | Instructions for Claude Code in this repo                      |
 | `auto-improve.toml`            | Settings for automated improvement runs                        |

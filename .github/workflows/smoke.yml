@@ -1,0 +1,38 @@
+name: Smoke test
+
+# Uses the page in a real browser (make smoke). Not part of tests.yml, which
+# deploy.yml waits for: a browser hiccup shouldn't block a data deploy, and
+# the hourly data updates shouldn't each download a browser. So it runs only
+# when the page or the test changes, and a failure here doesn't stop a deploy.
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "docs/**"
+      - "!docs/games.json"
+      - "tests/smoke/**"
+      - Makefile
+      - .github/workflows/smoke.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      # pyproject.toml tells uv never to download a Python, so it uses this one.
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .tool-versions
+
+      # pipx is on GitHub's Ubuntu runners.
+      - name: Install uv
+        run: pipx install uv
+
+      - name: Smoke test
+        run: make smoke SMOKE_INSTALL_FLAGS=--with-deps
