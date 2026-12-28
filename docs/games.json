@@ -642,7 +642,16 @@
             "start": "2026-12-27T23:00:00Z",
             "oppon": "CBJ",
             "home": false,
-            "played": false
+            "played": true,
+            "edm_score": 4,
+            "opp_score": 3,
+            "ot": "OT",
+            "g": 1,
+            "a": 2,
+            "sog": 4,
+            "+/-": 1,
+            "toi": "25:50",
+            "ppp": 1
         },
         {
             "id": 2026020622,
