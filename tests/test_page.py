@@ -1,7 +1,10 @@
 """Checks on the page's structure that the Node tests can't see."""
 import hashlib
+import json
 import os
 import re
+import shutil
+import subprocess
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -216,6 +219,28 @@ class DeployTest(unittest.TestCase):
         curl = [line for line in self.notify_script() if line.startswith("curl ")]
         self.assertEqual(len(curl), 1)
         self.assertIn(" -m 20 ", curl[0])
+
+    def notify_text(self, commit_message):
+        """The Slack text the notify step posts, with curl faked."""
+        script = 'curl() { printf "%s" "$PAYLOAD"; }\n' + "\n".join(self.notify_script())
+        env = {**os.environ, "SLACK_WEBHOOK_URL": "http://example.invalid",
+               "STATUS": "success", "DEPLOY_RESULT": "success", "SLACK_USER_ID": "",
+               "RUN_URL": "http://run.invalid", "SITE_URL": "http://site.invalid",
+               "GITHUB_REPOSITORY": "me/repo", "GITHUB_SHA": "0123456789abcdef",
+               "COMMIT_MESSAGE": commit_message}
+        out = subprocess.run(["bash", "-e", "-c", script], env=env, check=True,
+                             capture_output=True, text=True).stdout
+        return json.loads(out)["text"]
+
+    @unittest.skipUnless(shutil.which("jq"), "jq not available")
+    def test_notify_quotes_commit_headline(self):
+        text = self.notify_text('Fix <b> & "$(echo x)"\n\nThe body.')
+        self.assertEqual(text.split("\n")[1:], ['> Fix &lt;b&gt; &amp; "$(echo x)"'])
+
+    @unittest.skipUnless(shutil.which("jq"), "jq not available")
+    def test_notify_without_commit_message(self):
+        # A manual run has no head commit.
+        self.assertNotIn("\n", self.notify_text(""))
 
 
 def section(page, id_):

@@ -198,6 +198,8 @@ load.
 If the `SLACK_WEBHOOK_URL` repository secret is set, each run posts one
 notification to that Slack channel: success, skipped (tests passed but none of
 the site's files changed), or failure if the tests, the smoke test or the deploy failed.
+It quotes the headline of the pushed commit (the latest one, if the push had
+several); a manual run has none.
 
 ## Updating the data
 

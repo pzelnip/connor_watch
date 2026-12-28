@@ -143,6 +143,9 @@ jobs:
           STATUS: ${{ contains(needs.*.result, 'failure') && 'failure' || 'success' }}
           DEPLOY_RESULT: ${{ needs.build-and-deploy.result }}
           SITE_URL: https://connor.watch/
+          # The pushed commit's message; empty for a manual run. Passed as a
+          # variable, not inlined in the script, so the shell never runs it.
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
           # Slack member ID (e.g. U0123ABCD) so webhook messages trigger a real @-mention
           SLACK_USER_ID: ${{ vars.SLACK_USER_ID }}
         run: |
@@ -163,7 +166,10 @@ jobs:
               MENTION="@pzelnip "
             fi
           fi
+          # The headline is escaped because Slack reads &, < and > as markup.
           PAYLOAD=$(jq -n \
             --arg text "${MENTION}${ICON} Deploy ${RESULT} for ${GITHUB_REPOSITORY} (${GITHUB_SHA:0:7}) — <${RUN_URL}|view run> · <${SITE_URL}|live site>" \
-            '{ text: $text }')
+            --arg headline "${COMMIT_MESSAGE%%$'\n'*}" \
+            '($headline | gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;")) as $h
+            | { text: ($text + if $h == "" then "" else "\n> " + $h end) }')
           curl -fsS -m 20 -X POST -H 'Content-type: application/json' --data "$PAYLOAD" "$SLACK_WEBHOOK_URL"
