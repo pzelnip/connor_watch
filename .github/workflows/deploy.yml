@@ -36,10 +36,23 @@ jobs:
     outputs:
       site: ${{ steps.diff.outputs.site }}
       page: ${{ steps.diff.outputs.page }}
+      headline: ${{ steps.headline.outputs.headline }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      # For the Slack message. Only commits new in this push count, so merging
+      # main into itself doesn't quote a commit that was already there. Empty
+      # for a manual run, a push of only merges, or a force-push that dropped
+      # the old commit.
+      - name: Find the latest pushed commit that isn't a merge
+        id: headline
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          HEADLINE=$(git log --no-merges -1 --format=%s "$BEFORE..$GITHUB_SHA") || HEADLINE=""
+          echo "headline=$HEADLINE" >> "$GITHUB_OUTPUT"
 
       - name: Check what changed since the last successful run
         id: diff
@@ -143,9 +156,10 @@ jobs:
           STATUS: ${{ contains(needs.*.result, 'failure') && 'failure' || 'success' }}
           DEPLOY_RESULT: ${{ needs.build-and-deploy.result }}
           SITE_URL: https://connor.watch/
-          # The pushed commit's message; empty for a manual run. Passed as a
-          # variable, not inlined in the script, so the shell never runs it.
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          # The latest pushed commit that isn't a merge, or else the pushed
+          # commit itself; empty for a manual run. Passed as a variable, not
+          # inlined in the script, so the shell never runs it.
+          COMMIT_MESSAGE: ${{ needs.changes.outputs.headline || github.event.head_commit.message }}
           # Slack member ID (e.g. U0123ABCD) so webhook messages trigger a real @-mention
           SLACK_USER_ID: ${{ vars.SLACK_USER_ID }}
         run: |

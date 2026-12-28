@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -219,6 +220,52 @@ class DeployTest(unittest.TestCase):
         curl = [line for line in self.notify_script() if line.startswith("curl ")]
         self.assertEqual(len(curl), 1)
         self.assertIn(" -m 20 ", curl[0])
+
+    def test_headline_skips_merges_and_commits_already_on_main(self):
+        m = re.search(r"        id: headline\n.*?        run: \|\n(.*?)\n\n",
+                      read(DEPLOY_YML), re.DOTALL)
+        self.assertIsNotNone(m, "no headline step with a run: | script")
+        with tempfile.TemporaryDirectory() as repo:
+            env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+                   "GITHUB_OUTPUT": os.path.join(repo, "output")}
+            for role in ("AUTHOR", "COMMITTER"):
+                env.update({f"GIT_{role}_NAME": "t", f"GIT_{role}_EMAIL": "t@example.invalid"})
+
+            def git(*args, day=1):
+                date = f"2026-01-0{day}T00:00:00Z"
+                return subprocess.run(
+                    ["git", *args], cwd=repo, check=True, capture_output=True, text=True,
+                    env={**env, "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date},
+                ).stdout.strip()
+
+            def headline(before, sha):
+                open(env["GITHUB_OUTPUT"], "w").close()
+                subprocess.run(["bash", "-e", "-c", m.group(1)], cwd=repo, check=True,
+                               capture_output=True,
+                               env={**env, "BEFORE": before, "GITHUB_SHA": sha})
+                return read(env["GITHUB_OUTPUT"])
+
+            git("init", "-q", "-b", "main")
+            git("commit", "-q", "--allow-empty", "-m", "Base")
+            git("switch", "-q", "-c", "work")
+            git("commit", "-q", "--allow-empty", "-m", "Real change\n\nBody.", day=2)
+            work = git("rev-parse", "HEAD")
+            git("switch", "-q", "main")
+            # Newer than the real change, but already on main before the push.
+            git("commit", "-q", "--allow-empty", "-m", "Update game data", day=3)
+            before = git("rev-parse", "HEAD")
+            git("switch", "-q", "work")
+            git("merge", "-q", "--no-ff", "-m", "Merge main", "main", day=4)
+            merge = git("rev-parse", "HEAD")
+
+            self.assertEqual(headline(before, merge), "headline=Real change\n")
+            # Only a merge is new, a manual run, and a dropped or zero commit.
+            self.assertEqual(headline("", merge), "headline=\n")
+            self.assertEqual(headline("0" * 40, merge), "headline=\n")
+            git("switch", "-q", "--detach", before)
+            git("merge", "-q", "--no-ff", "-m", "Merge work", work, day=5)
+            only_merge = git("rev-parse", "HEAD")
+            self.assertEqual(headline(merge, only_merge), "headline=\n")
 
     def notify_text(self, commit_message):
         """The Slack text the notify step posts, with curl faked."""
