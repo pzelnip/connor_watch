@@ -84,8 +84,9 @@ Then run the tests from anywhere:
 ./run_tests.sh
 ```
 
-The Python tests (`tests/test_*.py`) cover `scrape.py`, `prerender.py` and the
-page's structure, and use only the standard library. They also check that
+The Python tests (`tests/test_*.py`) cover `scrape.py`, `prerender.py`,
+`commit_message.py`, `scripts/minify.py`, which commits `scripts/timelapse.py`
+picks, and the page's structure, and use only the standard library. They also check that
 every logo the page can ask for exists in `docs/logos/` (one per team in
 `TEAMS` in `core.js`, and one per row of the history table), as do the icons
 it links to. The JavaScript tests
@@ -277,8 +278,9 @@ label the season (the header tag, the projected row in the history table, and
 the link-preview description) from it. If the rollover run doesn't write (a
 reason that's refused even with `--force`, such as too few games before the
 schedule is published), later runs keep using the old season. If the league
-changes the season's length from 84 games, `tests/test_prerender.py` fails until
-`SEASON_GAMES` in `index.html` and `HALFWAY` in `prerender.py` are updated.
+changes the season's length from 84 games, `tests/test_prerender.py` fails.
+Update `SEASON_GAMES` in `index.html`, `HALFWAY` in `prerender.py`, and the 84s
+hard-coded in `tests/test_prerender.py` and `tests/test_page.py`.
 Also update McDavid's career totals, `through` season and awards by hand in
 `PLAYERS` in `index.html`, for his bio in the history table.
 
@@ -418,8 +420,8 @@ Only one run works at a time. A run takes a lock, the `.update.lock/` folder
 | `.auto-improve/`               | Plans, critiques and notes from automated improvement runs     |
 
 `.gitignore` ignores `update.sh`'s alert marker (`.update-failing`) and lock
-(`.update.lock/`), `__pycache__/`, `.venv/`, `lighthouse-reports/` and your own
-`.vscode/settings.json`.
+(`.update.lock/`), `__pycache__/`, `.venv/`, `lighthouse-reports/`, `.timelapse/`
+and your own `.vscode/settings.json`.
 
 ### `games.json` keys
 
