@@ -378,6 +378,15 @@ class SmokeTest(unittest.TestCase):
         expect(rows).to_have_count(len(everyone))
         self.assertEqual(names.all_text_contents(), everyone)
 
+    def test_season_links(self):
+        page = self.open_page()
+        rows = page.locator("#history-body tr")
+        for row, season in ((rows.first, "1985%E2%80%9386"),
+                            (rows.filter(has_text="Projected"), "2026%E2%80%9327")):
+            expect(row.locator(".season-link")).to_have_attribute(
+                "href", f"https://en.wikipedia.org/wiki/{season}_NHL_season")
+        expect(page.locator("#history-body .season-link")).to_have_count(17)
+
     def test_player_bio(self):
         page = self.open_page()
         bio = page.locator("#bio-tip")
@@ -413,13 +422,17 @@ class SmokeTest(unittest.TestCase):
         page.keyboard.press("Tab")
         expect(gretzky).to_be_focused()
         expect(bio).to_be_visible()
-        # On to the popup's link, back, and through it to the next name.
+        # On to the popup's link, back, and through it to the row's season,
+        # then the next name.
         page.keyboard.press("Tab")
         expect(hhof).to_be_focused()
         page.keyboard.press("Shift+Tab")
         expect(gretzky).to_be_focused()
         expect(bio).to_be_visible()
         page.keyboard.press("Tab")
+        page.keyboard.press("Tab")
+        expect(page.locator("#history-body .season-link").first).to_be_focused()
+        expect(bio).to_be_hidden()
         page.keyboard.press("Tab")
         second = page.locator("#history-body .player-link").nth(1)
         expect(second).to_be_focused()
@@ -434,6 +447,8 @@ class SmokeTest(unittest.TestCase):
         page.locator("#history-body .player-link").last.focus()
         page.keyboard.press("Tab")
         expect(bio.locator(".bio-hof")).to_be_focused()
+        page.keyboard.press("Tab")
+        expect(page.locator("#history-body .season-link").last).to_be_focused()
         page.keyboard.press("Tab")
         expect(bio).to_be_hidden()
         self.assertFalse(page.evaluate(

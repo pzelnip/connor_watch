@@ -664,11 +664,11 @@
   tbody tr:last-child td { border-bottom: none; }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   td.pts { font-weight: 700; }
-  a.player-link {
+  a.player-link, a.season-link {
     color: inherit; text-decoration: underline;
     text-decoration-color: var(--blue-light); text-underline-offset: 3px;
   }
-  a.player-link:hover { color: var(--orange-hot); text-decoration-color: currentColor; }
+  a.player-link:hover, a.season-link:hover { color: var(--orange-hot); text-decoration-color: currentColor; }
   td.logo-cell { padding-top: 4px; padding-bottom: 4px; }
   img.logo { display: block; height: 30px; width: 45px; } /* NHL logos are 3:2 */
   tr.projected td { background: var(--proj-bg); font-style: italic; }
@@ -1176,6 +1176,9 @@ document.addEventListener("DOMContentLoaded", () => {
       `<i class="bank-part"></i><i class="proj-part"></i></span>`;
   }
 
+  // Wikipedia's article on a season: "1985–86" -> .../1985%E2%80%9386_NHL_season
+  const seasonUrl = season => `https://en.wikipedia.org/wiki/${encodeURIComponent(season)}_NHL_season`;
+
   function renderHistory() {
     const rows = rankRows([...HISTORY, ...(projection ? [projection] : [])], bestOnly);
     const keys = [];
@@ -1194,7 +1197,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <td class="logo-cell">
             <img class="logo" src="logos/${r.logo}_dark.svg" alt="${r.team}" title="${r.team}" loading="lazy" decoding="async">
           </td>
-          <td>${r.season}</td>
+          <td><a class="season-link" href="${seasonUrl(r.season)}" target="_blank" rel="noopener">${r.season}</a></td>
           <td class="num">${r.gp}</td>
           <td class="num">${r.g}</td>
           <td class="num">${r.a}</td>
@@ -1305,7 +1308,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Not by touch, where a tap opens the player's NHL page. It stays while the
   // pointer is on the name or the popup itself, and Escape closes it. The popup
   // comes after the table in the page, so Tab is steered from a name to the
-  // Hall of Fame link in its popup, then on to the next name.
+  // Hall of Fame link in its popup, then on to the row's season link.
   const bioTip = document.getElementById("bio-tip");
   const BIO_DELAY_MS = 150; // before showing, and before hiding
   let bioLink = null; // the name it's open for
@@ -1401,9 +1404,7 @@ document.addEventListener("DOMContentLoaded", () => {
       } else if (e.key === "Tab") {
         let to = null;
         if (inTip) {
-          const names = [...body.querySelectorAll(".player-link")];
-          // After the last name, Tab carries on past the popup by itself.
-          to = e.shiftKey ? bioLink : names[names.indexOf(bioLink) + 1];
+          to = e.shiftKey ? bioLink : bioLink.closest("tr").querySelector(".season-link");
         } else if (document.activeElement === bioLink && !e.shiftKey) {
           to = bioTip.querySelector(".bio-hof");
         }
