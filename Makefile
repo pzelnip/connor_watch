@@ -35,7 +35,7 @@ smoke:
 # scanned. CI runs this target, so it's the one definition of linting.
 lint:
 	shellcheck -s sh update.sh run_tests.sh dev_server.sh scripts/*.sh
-	$(RUFF) check scrape.py prerender.py scripts/timelapse.py tests/
+	$(RUFF) check scrape.py commit_message.py prerender.py scripts/timelapse.py tests/
 
 run:
 	./dev_server.sh

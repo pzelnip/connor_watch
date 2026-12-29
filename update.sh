@@ -157,8 +157,17 @@ if git diff --quiet docs/games.json; then
     exit 0
 fi
 
+# A message naming the games that changed. It's only a description, so if it
+# can't be written, commit the data with a generic one instead.
+MESSAGE=$(git show HEAD:docs/games.json |
+    uv run --quiet commit_message.py docs/games.json) || MESSAGE=
+if [ -z "$MESSAGE" ]; then
+    echo "Couldn't describe the update; using a generic commit message"
+    MESSAGE="Update game data ($NOW)"
+fi
+
 run commit git add docs/games.json
-run commit git commit -q -m "Update game data ($NOW)"
+run commit git commit -q -m "$MESSAGE"
 run push git push -q
 echo "Pushed update"
 resumed

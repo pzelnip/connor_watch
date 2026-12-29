@@ -284,6 +284,20 @@ updating now and then.
 it changed. Any arguments are passed to `scrape.py`. It's meant for cron on a
 machine with push access to the repo.
 
+`commit_message.py` writes the commit message by comparing the new `games.json`
+with the committed one:
+
+```text
+Game 41 (WSH): Connor 1G 1A, Oilers lost 4-2
+
+Oilers lost 4-2. Connor had 1 goal, 1 assist for 2 points in 23:30 of ice time.
+```
+
+The headline ends in "(provisional)" while the stats are from the box score; the
+commit that replaces them says "stats now official". Schedule changes and later
+corrections say so instead of giving the result. If the script fails, the data is
+still committed, as "Update game data" and the time.
+
 The cron machine needs both [uv](https://docs.astral.sh/uv/) and
 [mise](https://mise.jdx.dev/). mise installs Python; uv runs it. `update.sh`
 asks mise for the Python in `.tool-versions` (see
@@ -364,6 +378,7 @@ Only one run works at a time. A run takes a lock, the `.update.lock/` folder
 | `docs/fonts/`                  | Self-hosted fonts, their licenses and `SOURCES.md`             |
 | `scrape.py`                    | Fetches the data from the NHL API                              |
 | `update.sh`                    | Scrapes, then commits and pushes any changes                   |
+| `commit_message.py`            | Describes a data update, for `update.sh`'s commit message      |
 | `prerender.py`                 | Bakes the projection into the page at deploy                   |
 | `dev_server.sh`                | Serves the site locally                                        |
 | `scripts/build.sh`             | The deploy transforms: stamps the SHA, then prerenders         |

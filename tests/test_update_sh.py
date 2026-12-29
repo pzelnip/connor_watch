@@ -45,6 +45,10 @@ elif [ "$1 $2 $3" = "run --quiet scrape.py" ]; then
         fail) printf '%s\\n' "$FAKE_SCRAPE_MSG"; exit 1 ;;
         *) echo "unknown FAKE_SCRAPE '$FAKE_SCRAPE'" >&2; exit 98 ;;
     esac
+elif [ "$*" = "run --quiet commit_message.py docs/games.json" ]; then
+    cat > /dev/null
+    [ -n "$FAKE_MESSAGE" ] || { echo "no message" >&2; exit 1; }
+    printf '%s\\n' "$FAKE_MESSAGE"
 else
     echo "unexpected uv call: $*"
     exit 99
@@ -135,6 +139,10 @@ class Repo:
     def origin_commits(self):
         return int(git(self.env, "--git-dir", self.origin, "rev-list",
                        "--count", "HEAD"))
+
+    def origin_message(self):
+        return git(self.env, "--git-dir", self.origin, "log", "-1",
+                   "--format=%B").strip()
 
     def write_lock(self, pid, started):
         os.mkdir(self.path(".update.lock"))
@@ -244,6 +252,15 @@ SCENARIOS = [
      lambda t, r: r.write_lock(os.getpid(), int(time.time()) - 3 * 3600), {},
      1, [1], ["update failed at lock"], True, ["probably hung"],
      lambda t, r: t.assertTrue(os.path.isdir(r.path(".update.lock")))),
+    ("15 commit message describes the update", None,
+     {"FAKE_SCRAPE": "change", "FAKE_MESSAGE": 'Game 1 "@" WSH\n\nBody $x.'},
+     1, [0], [], False, ["Pushed update"],
+     lambda t, r: t.assertEqual(r.origin_message(), 'Game 1 "@" WSH\n\nBody $x.')),
+    ("16 generic commit message if it can't be described", None,
+     {"FAKE_SCRAPE": "change"}, 1, [0], [], False,
+     ["using a generic commit message", "Pushed update"],
+     lambda t, r: t.assertRegex(r.origin_message(),
+                                r"^Update game data \(\d{4}-\d\d-\d\d \d\d:\d\d\)$")),
 ]
 
 
