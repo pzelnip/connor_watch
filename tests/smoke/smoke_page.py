@@ -388,14 +388,14 @@ class SmokeTest(unittest.TestCase):
         expect(bio).to_be_visible()
         expect(bio).to_contain_text("Wayne Gretzky")
         expect(bio).to_contain_text("St. Louis Blues")
-        expect(bio).to_contain_text("Hall of Fame")
-        expect(bio.locator(".bio-hof")).to_be_visible()
+        hhof = bio.get_by_role("link", name="Wayne Gretzky at the Hockey Hall of Fame")
+        expect(hhof).to_have_attribute("href", re.compile(r"^https://www\.hhof\.com/.*mem=P199901"))
         expect(gretzky).to_have_attribute("aria-describedby", "bio-tip")
         page.wait_for_function(
             "[...document.querySelectorAll('#bio-tip img')].every(img => img.naturalWidth > 0)")
 
-        # It stays open with the pointer on it, and closes once that leaves.
-        bio.hover()
+        # It stays open with the pointer on its link, and closes once that leaves.
+        hhof.hover()
         page.wait_for_timeout(400)
         expect(bio).to_be_visible()
         page.mouse.move(0, 0)
@@ -413,8 +413,31 @@ class SmokeTest(unittest.TestCase):
         page.keyboard.press("Tab")
         expect(gretzky).to_be_focused()
         expect(bio).to_be_visible()
+        # On to the popup's link, back, and through it to the next name.
+        page.keyboard.press("Tab")
+        expect(hhof).to_be_focused()
+        page.keyboard.press("Shift+Tab")
+        expect(gretzky).to_be_focused()
+        expect(bio).to_be_visible()
+        page.keyboard.press("Tab")
+        page.keyboard.press("Tab")
+        second = page.locator("#history-body .player-link").nth(1)
+        expect(second).to_be_focused()
+        expect(second).to_have_attribute("aria-describedby", "bio-tip")
+        # Escape from the link closes the popup and goes back to the name.
+        page.keyboard.press("Tab")
+        expect(hhof).to_be_focused()
         page.keyboard.press("Escape")
         expect(bio).to_be_hidden()
+        expect(second).to_be_focused()
+        # The last name's link leads out of the table, not back into it.
+        page.locator("#history-body .player-link").last.focus()
+        page.keyboard.press("Tab")
+        expect(bio.locator(".bio-hof")).to_be_focused()
+        page.keyboard.press("Tab")
+        expect(bio).to_be_hidden()
+        self.assertFalse(page.evaluate(
+            "document.activeElement === document.body || !!document.activeElement.closest('.history')"))
 
     def test_player_bio_closes_when_the_table_changes(self):
         page = self.open_page()

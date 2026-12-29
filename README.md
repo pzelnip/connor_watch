@@ -40,7 +40,8 @@ The page shows:
   the table scrolls into view, that row climbs up to four places to its rank,
   then its bar grows (not with reduced motion). Hovering a player's name, or
   tabbing to it, shows a short bio with his photo, teams, career totals and
-  awards. The bios are stored in the page, so nothing is fetched from the NHL
+  awards, and a link to his Hockey Hall of Fame page if he's a member. The
+  bios are stored in the page, so nothing is fetched from the NHL
 - A game-by-game log under a skyline of the season: a column per game and a
   block per point, goals in orange and assists in ice blue. Drag across it to
   flip through his games. The blocks drop into place the first time it
