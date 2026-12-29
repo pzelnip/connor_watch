@@ -600,6 +600,7 @@ class FontsTest(unittest.TestCase):
         self.assertEqual(problems, [], (
             "these characters are outside the fonts' unicode-range (see "
             "docs/fonts/SOURCES.md), so they'd render in a fallback font. "
+            "Add them to CHARS in scripts/fetch_fonts.sh if the page needs them. "
             "Comments count too: use ASCII there."))
 
 

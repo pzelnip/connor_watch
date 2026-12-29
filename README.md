@@ -382,7 +382,7 @@ Only one run works at a time. A run takes a lock, the `.update.lock/` folder
 | `docs/games.json`              | Per-game data written by `scrape.py`                           |
 | `docs/logos/`                  | Team logos (light and dark variants), and the Hall of Fame's   |
 | `docs/players/`                | Player headshots for the history table's bios, from the NHL    |
-| `docs/fonts/`                  | Self-hosted fonts, their licenses and `SOURCES.md`             |
+| `docs/fonts/`                  | Self-hosted fonts (trimmed), their licenses and `SOURCES.md`   |
 | `scrape.py`                    | Fetches the data from the NHL API                              |
 | `update.sh`                    | Scrapes, then commits and pushes any changes                   |
 | `commit_message.py`            | Describes a data update, for `update.sh`'s commit message      |
@@ -391,7 +391,7 @@ Only one run works at a time. A run takes a lock, the `.update.lock/` folder
 | `scripts/build.sh`             | The deploy transforms: stamps the SHA, then prerenders         |
 | `scripts/preview.sh`           | Serves a deploy-like build of `docs/` (`make preview`)         |
 | `scripts/lighthouse.sh`        | Runs a pinned Lighthouse against a URL and saves the reports   |
-| `scripts/fetch_fonts.sh`       | Re-downloads the fonts; `--refresh` gets new ones              |
+| `scripts/fetch_fonts.sh`       | Re-downloads and trims the fonts; `--refresh` gets new ones    |
 | `scripts/timelapse.py`         | Renders a video of the site through its history                |
 | `run_tests.sh`                 | Runs the Python and JavaScript tests                           |
 | `Makefile`                     | Targets: `test`, `smoke`, `lint`, `run`, `preview`, `build`, `timelapse`, `clean` |
