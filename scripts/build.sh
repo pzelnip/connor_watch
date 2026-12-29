@@ -9,7 +9,10 @@
 #   2. replaces __BUILD__ (the core.js URL version) with the commit's short
 #      SHA, so browsers don't pair this page with a cached core.js from an
 #      earlier deploy;
-#   3. runs prerender.py to bake the projection into DIR/index.html.
+#   3. runs prerender.py to bake the projection into DIR/index.html;
+#   4. runs scripts/minify.py to shrink the CSS and JavaScript. It needs npx,
+#      and the npm registry the first time. If it fails, the build carries on
+#      with the readable files, so an npm outage can't hold up a data update.
 # deploy.yml calls this script, so the deploy and the preview can't drift apart.
 set -eu
 
@@ -31,3 +34,7 @@ for f in "$DIR"/*.html; do
 done
 
 python3 "$ROOT/prerender.py" --html "$DIR/index.html" --games "$DIR/games.json"
+
+# "::warning::" makes GitHub Actions show the message on the run's page.
+python3 "$ROOT/scripts/minify.py" "$DIR" ||
+    echo "::warning::Couldn't minify the site, so it's built unminified"

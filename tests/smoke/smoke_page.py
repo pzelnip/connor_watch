@@ -6,6 +6,9 @@
 It needs Playwright, so it isn't named test_*.py: ./run_tests.sh, which uses
 only the standard library, must not pick it up.
 
+It tests a built copy of the site (scripts/build.sh), minified as it goes
+live, so it needs Node too.
+
 games.json changes all season, so the page gets a made-up season instead
 (see make_season), and its clock is set to a day in that season.
 """
@@ -15,6 +18,9 @@ import json
 import math
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import threading
 import unittest
 from datetime import UTC, date, datetime, timedelta
@@ -105,7 +111,17 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 class SmokeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        handler = functools.partial(QuietHandler, directory=DOCS)
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        site = os.path.join(tmp.name, "site")
+        shutil.copytree(DOCS, site)
+        subprocess.run([os.path.join(ROOT, "scripts", "build.sh"), site], check=True)
+        # The build only warns if it can't minify. Here that must fail, or the
+        # minified page could go live untested.
+        for name in ("index.html", "core.js"):
+            if os.path.getsize(os.path.join(site, name)) >= os.path.getsize(os.path.join(DOCS, name)):
+                raise AssertionError(f"{name} wasn't minified; see the build's output above")
+        handler = functools.partial(QuietHandler, directory=site)
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         cls.addClassCleanup(server.server_close)
         threading.Thread(target=server.serve_forever, daemon=True).start()

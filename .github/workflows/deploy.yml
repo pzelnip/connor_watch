@@ -20,7 +20,8 @@ jobs:
 
   # What changed since the last run that succeeded on main:
   #   site: anything that goes live, so deploy. That's docs/, the site's
-  #     source, and prerender.py and scripts/build.sh, which transform it.
+  #     source, and the scripts that transform it: prerender.py,
+  #     scripts/build.sh and scripts/minify.py.
   #   page: the page itself rather than its data, or the smoke test, so run
   #     the smoke test. Hourly data updates don't need it.
   # Not since the previous push: if a page change failed its smoke test, the
@@ -59,8 +60,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          SITE="docs/ prerender.py scripts/build.sh"
-          PAGE="docs/ :!docs/games.json tests/smoke/ Makefile .github/workflows/smoke.yml"
+          SITE="docs/ prerender.py scripts/build.sh scripts/minify.py"
+          PAGE="docs/ :!docs/games.json prerender.py scripts/build.sh scripts/minify.py tests/smoke/ Makefile .github/workflows/smoke.yml"
           BASE=$(gh run list --workflow deploy.yml --branch main --status success \
             --limit 1 --json headSha --jq '.[0].headSha // ""') || BASE=""
           # changed NAME PATHS...: writes the output NAME, true or false.
@@ -102,8 +103,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Stamps the commit SHA into the page and the core.js URL, then
-      # prerenders the projection. `make preview` runs the same script.
+      # For the minifier, which runs through npx.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .tool-versions
+
+      # Stamps the commit SHA into the page and the core.js URL, prerenders
+      # the projection, then minifies. `make preview` runs the same script.
       - name: Build the page
         run: scripts/build.sh docs
 

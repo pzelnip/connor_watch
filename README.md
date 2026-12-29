@@ -113,14 +113,14 @@ marks match the milestones in `core.js`.
 
 The code that draws the page is covered by a separate browser smoke test,
 `tests/smoke/smoke_page.py`, which `run_tests.sh` doesn't run. It loads the
-page in Chromium with a made-up season and tries the slider, the next-game
+built, minified page in Chromium with a made-up season and tries the slider, the next-game
 arrows, the skyline and the history table's toggle:
 
 ```sh
 make smoke
 ```
 
-It needs uv, which fetches Playwright; Playwright then downloads Chromium the
+It needs Node, and uv, which fetches Playwright; Playwright then downloads Chromium the
 first time. CI runs it in its own workflow
 ([`.github/workflows/smoke.yml`](.github/workflows/smoke.yml)), when the page
 or the test changes but not for data updates. On `main`, a failure blocks the
@@ -147,7 +147,7 @@ make smoke  # test the page in a real browser (needs uv, which fetches Playwrigh
 make lint   # lint the shell scripts (shellcheck) and Python (ruff); CI runs this too
             # (needs shellcheck, and uv or pipx to fetch the pinned ruff)
 make run    # serve the site locally and open it in a browser
-make preview  # serve a deploy-like build (SHA stamped, prerendered) on port 9298
+make preview  # serve a deploy-like build (SHA stamped, prerendered, minified) on port 9298
 make build DIR=path  # apply the deploy transforms to a copy of docs/ in place
 make timelapse  # render .timelapse/connorwatch-timelapse.mp4: the site through its history
 make clean  # remove __pycache__, *.pyc and .DS_Store files
@@ -176,7 +176,8 @@ Run `make` with no target to list them.
 ## Deployment
 
 Every push to `main` runs the tests, then deploys `docs/` to GitHub Pages only
-if they pass and `docs/`, `prerender.py` or `scripts/build.sh` changed
+if they pass and `docs/`, `prerender.py`, `scripts/build.sh` or
+`scripts/minify.py` changed
 (everything that shapes the live page), via
 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). A push that
 touches only other files (tests, other scripts, the README) runs the tests but
@@ -197,7 +198,10 @@ cached `core.js`. It then runs `prerender.py`. That writes the current projectio
 from `games.json` into the page's hero and its description and Open Graph tags,
 so the number shows before the script runs and link previews (Slack, iMessage,
 social) say what he's on pace for. The page's script still recomputes it on
-load.
+load. Last, [`scripts/minify.py`](scripts/minify.py) minifies the CSS and
+JavaScript with a pinned esbuild, run through `npx`. The files in `docs/` stay
+readable; only the deployed copy is minified. If that step fails (npm is down,
+say), the deploy goes ahead unminified, with a warning on the run's page.
 
 If the `SLACK_WEBHOOK_URL` repository secret is set, each run posts one
 notification to that Slack channel: success, skipped (tests passed but none of
@@ -388,7 +392,8 @@ Only one run works at a time. A run takes a lock, the `.update.lock/` folder
 | `commit_message.py`            | Describes a data update, for `update.sh`'s commit message      |
 | `prerender.py`                 | Bakes the projection into the page at deploy                   |
 | `dev_server.sh`                | Serves the site locally                                        |
-| `scripts/build.sh`             | The deploy transforms: stamps the SHA, then prerenders         |
+| `scripts/build.sh`             | The deploy transforms: stamps the SHA, prerenders, minifies    |
+| `scripts/minify.py`            | Minifies the built page and `core.js`, with esbuild            |
 | `scripts/preview.sh`           | Serves a deploy-like build of `docs/` (`make preview`)         |
 | `scripts/lighthouse.sh`        | Runs a pinned Lighthouse against a URL and saves the reports   |
 | `scripts/fetch_fonts.sh`       | Re-downloads and trims the fonts; `--refresh` gets new ones    |
