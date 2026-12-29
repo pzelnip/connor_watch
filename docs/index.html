@@ -17,6 +17,12 @@
 <meta property="og:description" content="Tracking Connor McDavid's 2026–27 season and his projected point total: can he become the first player since Gretzky to reach 200 points?">
 <meta property="og:image" content="https://connor.watch/favicon.png">
 <meta name="twitter:card" content="summary">
+<!-- Ask for the data now, rather than once core.js has loaded and main() runs.
+     Not <link rel="preload">: that ignores no-cache, so Chrome would show a
+     returning visitor stale data, and Firefox and Safari would fetch it twice. -->
+<script id="early-fetch">
+  window.gamesResponse = fetch("games.json", { cache: "no-cache" });
+</script>
 <link rel="preload" href="fonts/bebas-neue-400.woff2" as="font" type="font/woff2" crossorigin>
 <style>
   /* Self-hosted fonts: Latin subset only. See fonts/SOURCES.md. */
@@ -2706,7 +2712,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let data;
     let responseText;
     try {
-      const resp = await fetch("games.json", { cache: "no-cache" });
+      const resp = await window.gamesResponse; // started in <head>
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       responseText = await resp.text();
       data = JSON.parse(responseText);

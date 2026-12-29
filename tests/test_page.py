@@ -167,6 +167,35 @@ class CoreScriptTest(unittest.TestCase):
         self.assertLess(script.index(opener), script.index('typeof Core === "undefined"'))
 
 
+class EarlyFetchTest(unittest.TestCase):
+    """games.json is requested from the <head>, so it downloads alongside
+    core.js instead of after it."""
+
+    def setUp(self):
+        self.page = read(INDEX_HTML)
+
+    def test_head_starts_the_fetch(self):
+        head = self.page[:self.page.index("</head>")]
+        script = re.search(r'<script id="early-fetch">(.*?)</script>', head, re.DOTALL)
+        self.assertIsNotNone(script, "no early-fetch script in <head>")
+        # no-cache, or a returning visitor could see data up to 10 minutes old.
+        self.assertIn('window.gamesResponse = fetch("games.json", { cache: "no-cache" });',
+                      script.group(1))
+        # An inline script waits for any stylesheet before it.
+        self.assertLess(script.start(), head.index("<style>"))
+
+    def test_main_uses_it(self):
+        main = function_source(self.page, "main")
+        self.assertIn("await window.gamesResponse", main)
+        self.assertNotIn("fetch(", main)
+
+    def test_not_a_preload(self):
+        # A preload ignores no-cache: stale data in Chrome, two requests in
+        # Firefox and Safari.
+        for tag in re.findall(r'<link\b[^>]*\brel="preload"[^>]*>', self.page):
+            self.assertNotIn("games.json", tag)
+
+
 class DeployTest(unittest.TestCase):
     def test_deploy_stamps_build_placeholder(self):
         # Otherwise the literal placeholder reaches the live site, and browsers
