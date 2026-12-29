@@ -72,8 +72,9 @@ def parse_sources():
     return sources
 
 
-def font_face_rules(page):
-    """Each @font-face rule's declarations, as {property: value}."""
+def font_face_rules(page, local=False):
+    """The declarations of each @font-face rule for our own font files, or
+    with local=True, each one for a stand-in, as {property: value}."""
     rules = []
     for body in re.findall(r"@font-face\s*\{([^}]*)\}", page):
         decls = {}
@@ -81,7 +82,8 @@ def font_face_rules(page):
             prop, sep, value = decl.partition(":")
             if sep:
                 decls[prop.strip()] = value.strip()
-        rules.append(decls)
+        if decls.get("src", "").startswith("local(") == local:
+            rules.append(decls)
     return rules
 
 
@@ -563,6 +565,19 @@ class FontsTest(unittest.TestCase):
         self.assertIsNotNone(rule)
         page = self.page[:rule.start()] + self.page[rule.end():]
         self.assertNotEqual(font_face_problems(page, self.sources), [])
+
+    def test_each_face_has_stand_ins(self):
+        # Without them the text moves when the fonts load.
+        rules = {(r["font-family"].strip('"'), int(r["font-weight"])): r
+                 for r in font_face_rules(self.page, local=True)}
+        self.assertEqual(set(rules), {(f"{family} {base}", weight) for family, weight in FACES
+                                      for base in ("Arial", "Roboto")})
+        for face, rule in rules.items():
+            with self.subTest(face=face):
+                for prop in ("size-adjust", "ascent-override", "descent-override"):
+                    self.assertRegex(rule.get(prop, ""), r"^[\d.]+%$")
+        for family in {family for family, _ in FACES}:
+            self.assertIn(f': "{family}", "{family} Arial", "{family} Roboto", ', self.page)
 
     def test_font_files(self):
         files = set(os.listdir(FONTS_DIR))
