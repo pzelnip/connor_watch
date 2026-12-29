@@ -485,6 +485,16 @@ class LogoTest(unittest.TestCase):
         self.assertEqual(len(logos), 16)  # the "Top 16" its comment names
         self.assertEqual(self.missing(f"logos/{logo}_dark.svg" for logo in logos), [])
 
+    def test_every_history_player_has_a_bio(self):
+        history = re.search(r"\bconst HISTORY = \[(.*?)\];", self.page, re.DOTALL).group(1)
+        names = set(re.findall(r'\bplayer: "([^"]+)"', history))
+        block = re.search(r"\bconst PLAYERS = \{(.*?)\n  \};", self.page, re.DOTALL)
+        self.assertIsNotNone(block, "no `const PLAYERS = { ... };` in index.html")
+        self.assertEqual(set(re.findall(r'^    "([^"]+)": \{', block.group(1), re.MULTILINE)), names)
+        photos = re.findall(r'\bphoto: "([^"]+)"', block.group(1))
+        self.assertEqual(len(photos), len(names))
+        self.assertEqual(self.missing([*photos, "logos/HHOF.svg"]), [])
+
     def test_icons_exist(self):
         links = re.findall(r'<link\b[^>]*\brel="(?:icon|apple-touch-icon)"[^>]*>', self.page)
         hrefs = [re.search(r'\bhref="([^"]+)"', tag).group(1) for tag in links]

@@ -378,6 +378,54 @@ class SmokeTest(unittest.TestCase):
         expect(rows).to_have_count(len(everyone))
         self.assertEqual(names.all_text_contents(), everyone)
 
+    def test_player_bio(self):
+        page = self.open_page()
+        bio = page.locator("#bio-tip")
+        gretzky = page.locator("#history-body .player-link", has_text="Wayne Gretzky").first
+        expect(bio).to_be_hidden()
+
+        gretzky.hover()
+        expect(bio).to_be_visible()
+        expect(bio).to_contain_text("Wayne Gretzky")
+        expect(bio).to_contain_text("St. Louis Blues")
+        expect(bio).to_contain_text("Hall of Fame")
+        expect(bio.locator(".bio-hof")).to_be_visible()
+        expect(gretzky).to_have_attribute("aria-describedby", "bio-tip")
+        page.wait_for_function(
+            "[...document.querySelectorAll('#bio-tip img')].every(img => img.naturalWidth > 0)")
+
+        # It stays open with the pointer on it, and closes once that leaves.
+        bio.hover()
+        page.wait_for_timeout(400)
+        expect(bio).to_be_visible()
+        page.mouse.move(0, 0)
+        expect(bio).to_be_hidden()
+
+        # McDavid is still playing, so he isn't in the Hall of Fame.
+        page.locator("#history-body .player-link", has_text="Connor McDavid").first.hover()
+        expect(bio).to_contain_text("Connor McDavid")
+        expect(bio.locator(".bio-hof")).to_have_count(0)
+        page.mouse.move(0, 0)
+        expect(bio).to_be_hidden()
+
+        # By keyboard: Tab from the button before the table.
+        page.get_by_role("button", name="Best per player").focus()
+        page.keyboard.press("Tab")
+        expect(gretzky).to_be_focused()
+        expect(bio).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(bio).to_be_hidden()
+
+    def test_player_bio_closes_when_the_table_changes(self):
+        page = self.open_page()
+        bio = page.locator("#bio-tip")
+        page.locator("#history-body .player-link", has_text="Phil Esposito").hover()
+        expect(bio).to_contain_text("Chicago Blackhawks")
+        # Clicked from script, so the pointer doesn't leave the name first.
+        page.get_by_role("button", name="Best per player").evaluate("b => b.click()")
+        expect(page.locator("#history-body tr")).to_have_count(5)
+        expect(page.locator("#history-body [aria-describedby]")).to_have_count(0)
+
 
 if __name__ == "__main__":
     unittest.main()

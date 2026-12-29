@@ -38,7 +38,9 @@ The page shows:
   with a bar beside each season's points (hidden on phones). The projected
   row's bar shows his banked points and the projected rest. The first time
   the table scrolls into view, that row climbs up to four places to its rank,
-  then its bar grows (not with reduced motion)
+  then its bar grows (not with reduced motion). Hovering a player's name, or
+  tabbing to it, shows a short bio with his photo, teams, career totals and
+  awards. The bios are stored in the page, so nothing is fetched from the NHL
 - A game-by-game log under a skyline of the season: a column per game and a
   block per point, goals in orange and assists in ice blue. Drag across it to
   flip through his games. The blocks drop into place the first time it
@@ -271,6 +273,8 @@ reason that's refused even with `--force`, such as too few games before the
 schedule is published), later runs keep using the old season. If the league
 changes the season's length from 84 games, `tests/test_prerender.py` fails until
 `SEASON_GAMES` in `index.html` and `HALFWAY` in `prerender.py` are updated.
+Also update McDavid's career totals, `through` season and awards by hand in
+`PLAYERS` in `index.html`, for his bio in the history table.
 
 **Missing or corrupt `games.json`:** with no season to read, the scraper falls
 back to `FALLBACK_SEASON` in `scrape.py`, and warns that it has. The guard still
@@ -374,7 +378,8 @@ Only one run works at a time. A run takes a lock, the `.update.lock/` folder
 | `docs/index.html`              | The site: markup, styles and the page's JavaScript             |
 | `docs/core.js`                 | Pure functions shared by the page and the tests                |
 | `docs/games.json`              | Per-game data written by `scrape.py`                           |
-| `docs/logos/`                  | Team logos (light and dark variants)                           |
+| `docs/logos/`                  | Team logos (light and dark variants), and the Hall of Fame's   |
+| `docs/players/`                | Player headshots for the history table's bios, from the NHL    |
 | `docs/fonts/`                  | Self-hosted fonts, their licenses and `SOURCES.md`             |
 | `scrape.py`                    | Fetches the data from the NHL API                              |
 | `update.sh`                    | Scrapes, then commits and pushes any changes                   |
