@@ -400,6 +400,7 @@ Only one run works at a time. A run takes a lock, the `.update.lock/` folder
 | `scripts/timelapse.py`         | Renders a video of the site through its history                |
 | `run_tests.sh`                 | Runs the Python and JavaScript tests                           |
 | `Makefile`                     | Targets: `test`, `smoke`, `lint`, `run`, `preview`, `build`, `timelapse`, `clean` |
+| `performance/`                 | Load-time measurements of the live site, and how to repeat them |
 | `tests/`                       | Python tests, and JavaScript tests in `tests/js/`              |
 | `tests/smoke/`                 | Browser smoke test (`make smoke`)                              |
 | `tests/fixtures/`              | Test cases shared by the Python and JavaScript tests           |
