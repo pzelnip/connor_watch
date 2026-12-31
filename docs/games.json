@@ -675,7 +675,15 @@
             "start": "2026-12-31T00:30:00Z",
             "oppon": "BOS",
             "home": false,
-            "played": false
+            "played": true,
+            "edm_score": 4,
+            "opp_score": 1,
+            "g": 0,
+            "a": 2,
+            "sog": 4,
+            "+/-": 1,
+            "toi": "22:44",
+            "tentative": true
         },
         {
             "id": 2026020655,
