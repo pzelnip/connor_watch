@@ -27,6 +27,7 @@ FACES = {
     ("Barlow Condensed", 600): "barlow-condensed-600.woff2",
     ("Barlow Condensed", 700): "barlow-condensed-700.woff2",
 }
+FAMILIES = {family for family, _ in FACES}
 LICENSES = {"bebas-neue-OFL.txt", "barlow-OFL.txt", "barlow-condensed-OFL.txt"}
 # Files whose text ends up in the page, so must be covered by the fonts.
 PAGE_SOURCES = ["docs/index.html", "docs/core.js", "prerender.py"]
@@ -52,8 +53,28 @@ def parse_unicode_range(value):
     return ranges
 
 
+def first_match(pattern, lines):
+    """The index of the first line that starts with a match for pattern."""
+    return next(i for i, line in enumerate(lines) if re.match(pattern, line))
+
+
 def in_ranges(char, ranges):
     return any(lo <= ord(char) <= hi for lo, hi in ranges)
+
+
+def is_covered(char, ranges):
+    """Whether char is ASCII, or in every one of the fonts' ranges."""
+    return ord(char) <= 127 or all(in_ranges(char, r) for r in ranges)
+
+
+def uncovered_characters(rel, ranges):
+    """Where file rel uses characters the fonts don't have, as messages."""
+    problems = []
+    for lineno, line in enumerate(read(os.path.join(ROOT, rel)).splitlines(), 1):
+        for char in sorted(set(line)):
+            if not is_covered(char, ranges):
+                problems.append(f"{rel}:{lineno}: {char!r} (U+{ord(char):04X})")
+    return problems
 
 
 def parse_sources():
@@ -87,6 +108,37 @@ def font_face_rules(page, local=False):
     return rules
 
 
+def stand_in_rules(page):
+    """The @font-face rules for the fonts' stand-ins, by (family, weight)."""
+    return {(r["font-family"].strip('"'), int(r["font-weight"])): r
+            for r in font_face_rules(page, local=True)}
+
+
+def missing_properties(rule):
+    required = ["font-family", "font-style", "font-weight", "font-display", "src", "unicode-range"]
+    return [p for p in required if p not in rule]
+
+
+def font_file_problems(face, name, unicode_range, sources):
+    """What's wrong with the file a face's rule loads."""
+    problems = []
+    if FACES.get(face) != name:
+        problems.append(f"{face}: src is {name}, expected {FACES.get(face)}")
+    if not os.path.isfile(os.path.join(FONTS_DIR, name)):
+        problems.append(f"{face}: {name} doesn't exist in docs/fonts/")
+    if name in sources and (parse_unicode_range(unicode_range)
+                            != parse_unicode_range(sources[name]["range"])):
+        problems.append(f"{face}: unicode-range differs from SOURCES.md")
+    return problems
+
+
+def src_problems(face, rule, sources):
+    m = re.fullmatch(r'url\("fonts/([^"]+)"\) format\("woff2"\)', rule["src"])
+    if not m:
+        return [f"{face}: unexpected src {rule['src']}"]
+    return font_file_problems(face, m.group(1), rule["unicode-range"], sources)
+
+
 def font_face_problems(page, sources):
     """What's wrong with the page's @font-face rules, as a list of messages."""
     problems = []
@@ -94,26 +146,14 @@ def font_face_problems(page, sources):
     if len(rules) != len(FACES):
         problems.append(f"expected {len(FACES)} @font-face rules, found {len(rules)}")
     seen = []
-    required = ["font-family", "font-style", "font-weight", "font-display", "src", "unicode-range"]
     for rule in rules:
-        missing = [p for p in required if p not in rule]
+        missing = missing_properties(rule)
         if missing:
             problems.append(f"@font-face {rule} doesn't set {', '.join(missing)}")
             continue
         face = (rule["font-family"].strip("\"'"), int(rule["font-weight"]))
         seen.append(face)
-        m = re.fullmatch(r'url\("fonts/([^"]+)"\) format\("woff2"\)', rule["src"])
-        if not m:
-            problems.append(f"{face}: unexpected src {rule['src']}")
-            continue
-        name = m.group(1)
-        if FACES.get(face) != name:
-            problems.append(f"{face}: src is {name}, expected {FACES.get(face)}")
-        if not os.path.isfile(os.path.join(FONTS_DIR, name)):
-            problems.append(f"{face}: {name} doesn't exist in docs/fonts/")
-        if name in sources and (parse_unicode_range(rule["unicode-range"])
-                                != parse_unicode_range(sources[name]["range"])):
-            problems.append(f"{face}: unicode-range differs from SOURCES.md")
+        problems += src_problems(face, rule, sources)
     if sorted(seen) != sorted(FACES):
         problems.append(f"faces are {sorted(seen)}, expected {sorted(FACES)}")
     return problems
@@ -239,11 +279,9 @@ class DeployTest(unittest.TestCase):
         # Otherwise curl fails on the empty URL and the run shows red even
         # though the deploy succeeded (e.g. on a fork).
         lines = self.notify_script()
-        guard = next(i for i, line in enumerate(lines)
-                     if line.startswith('[ -n "$SLACK_WEBHOOK_URL" ] ||')
-                     and "exit 0" in line)
-        jq = next(i for i, line in enumerate(lines) if "jq " in line)
-        curl = next(i for i, line in enumerate(lines) if line.startswith("curl "))
+        guard = first_match(r'\[ -n "\$SLACK_WEBHOOK_URL" \] \|\|.*exit 0', lines)
+        jq = first_match(r".*jq ", lines)
+        curl = first_match(r"curl ", lines)
         self.assertLess(guard, jq)
         self.assertLess(guard, curl)
 
@@ -566,17 +604,20 @@ class FontsTest(unittest.TestCase):
         page = self.page[:rule.start()] + self.page[rule.end():]
         self.assertNotEqual(font_face_problems(page, self.sources), [])
 
+    def assertResized(self, rule):
+        """The rule sets each property that fits a stand-in to its font."""
+        for prop in ("size-adjust", "ascent-override", "descent-override"):
+            self.assertRegex(rule.get(prop, ""), r"^[\d.]+%$")
+
     def test_each_face_has_stand_ins(self):
         # Without them the text moves when the fonts load.
-        rules = {(r["font-family"].strip('"'), int(r["font-weight"])): r
-                 for r in font_face_rules(self.page, local=True)}
+        rules = stand_in_rules(self.page)
         self.assertEqual(set(rules), {(f"{family} {base}", weight) for family, weight in FACES
                                       for base in ("Arial", "Roboto")})
         for face, rule in rules.items():
             with self.subTest(face=face):
-                for prop in ("size-adjust", "ascent-override", "descent-override"):
-                    self.assertRegex(rule.get(prop, ""), r"^[\d.]+%$")
-        for family in {family for family, _ in FACES}:
+                self.assertResized(rule)
+        for family in FAMILIES:
             self.assertIn(f': "{family}", "{family} Arial", "{family} Roboto", ', self.page)
 
     def test_font_files(self):
@@ -608,10 +649,7 @@ class FontsTest(unittest.TestCase):
         self.assertEqual(len(ranges), len(FACES))
         problems = []
         for rel in PAGE_SOURCES:
-            for lineno, line in enumerate(read(os.path.join(ROOT, rel)).splitlines(), 1):
-                for char in sorted(set(line)):
-                    if ord(char) > 127 and not all(in_ranges(char, r) for r in ranges):
-                        problems.append(f"{rel}:{lineno}: {char!r} (U+{ord(char):04X})")
+            problems += uncovered_characters(rel, ranges)
         self.assertEqual(problems, [], (
             "these characters are outside the fonts' unicode-range (see "
             "docs/fonts/SOURCES.md), so they'd render in a fallback font. "

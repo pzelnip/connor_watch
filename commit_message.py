@@ -41,24 +41,39 @@ def score_text(game):
             f"{max(us, them)}-{min(us, them)}")
 
 
-def headline(old, new):
-    """What happened in one changed game, to follow "Game 41 (WSH): ".
-    old is None for an added game."""
-    if "edm_score" not in new:
-        if old is None:
-            return "added to the schedule"
-        return ("new start time" if old["start"] != new["start"]
-                else "schedule updated")
-    if old and "edm_score" in old and old["played"] == new["played"]:
-        # The result already had its own commit, so say what this one adds.
-        if old.get("tentative") and not new.get("tentative"):
-            return "stats now official"
-        return "stats corrected"
+def _now_official(old, new):
+    """Whether this change replaces box-score stats with official ones."""
+    return bool(old.get("tentative") and not new.get("tentative"))
+
+
+def _schedule_headline(old, new):
+    if old is None:
+        return "added to the schedule"
+    return ("new start time" if old["start"] != new["start"]
+            else "schedule updated")
+
+
+def _result_headline(new):
     connor = f"{new['g']}G {new['a']}A" if new["played"] else "didn't play"
     text = f"Connor {connor}, {score_text(new)}"
     if "ot" in new:
         text += f" ({new['ot']})"
     return text + (" (provisional)" if new.get("tentative") else "")
+
+
+def _correction_headline(old, new):
+    return "stats now official" if _now_official(old, new) else "stats corrected"
+
+
+def headline(old, new):
+    """What happened in one changed game, to follow "Game 41 (WSH): ".
+    old is None for an added game."""
+    if "edm_score" not in new:
+        return _schedule_headline(old, new)
+    if old and "edm_score" in old and old["played"] == new["played"]:
+        # The result already had its own commit, so say what this one adds.
+        return _correction_headline(old, new)
+    return _result_headline(new)
 
 
 def result_text(game):
@@ -75,15 +90,24 @@ def result_text(game):
     return text + "."
 
 
+def _change_text(name, key, old, new):
+    """Like "assists 1 (was 2)"."""
+    was = f" (was {old[key]})" if key in old else ""
+    return f"{name} {new[key]}{was}"
+
+
+def _updated_text(old, new):
+    """The stats that changed, or ""."""
+    changes = [_change_text(name, key, old, new)
+               for key, name in STAT_NAMES.items()
+               if key in new and old.get(key) != new[key]]
+    return f"Updated: {', '.join(changes)}." if changes else ""
+
+
 def corrections(old, new):
     """What changed in a game that was already completed, or ""."""
-    changes = []
-    for key, name in STAT_NAMES.items():
-        if key in new and old.get(key) != new[key]:
-            was = f" (was {old[key]})" if key in old else ""
-            changes.append(f"{name} {new[key]}{was}")
-    text = f"Updated: {', '.join(changes)}." if changes else ""
-    if old.get("tentative") and not new.get("tentative"):
+    text = _updated_text(old, new)
+    if _now_official(old, new):
         text = f"Stats are now official. {text}".rstrip()
     return text
 
@@ -102,41 +126,59 @@ def describe(old, new):
     return "Schedule details updated."
 
 
+def _changed_games(old, new):
+    """(number, old game or None, new game) for each game added or changed."""
+    before = {g["id"]: g for g in old["games"]}
+    return [(n, before.get(g["id"]), g)
+            for n, g in enumerate(new["games"], 1)
+            if before.get(g["id"]) != g]
+
+
+def _removed_games(old, new):
+    ids = {g["id"] for g in new["games"]}
+    return [g for g in old["games"] if g["id"] not in ids]
+
+
+def _head_naming(named, several):
+    """The headline naming these changed games; several is how it starts if
+    there's more than one."""
+    if not named:
+        return "Update the schedule"
+    if len(named) == 1:
+        n, was, g = named[0]
+        return f"Game {label(n, g)}: {headline(was, g)}"
+    if len(named) > MAX_NAMED:
+        return f"{several} {len(named)} games"
+    return f"{several} games " + ", ".join(label(n, g) for n, _, g in named)
+
+
+def _head(changed):
+    # Results matter more than schedule changes, so they get the headline.
+    results = [c for c in changed if "edm_score" in c[2]]
+    if results:
+        return _head_naming(results, "Update")
+    return _head_naming(changed, "Update the schedule for")
+
+
+def _removed_text(game):
+    return (f"Removed from the schedule: {game['date']} "
+            f"{'vs' if game['home'] else '@'} {game['oppon']}.")
+
+
+def _body(changed, removed):
+    """The paragraphs after the headline."""
+    if len(changed) == 1 and not removed:
+        return [describe(*changed[0][1:])]
+    return [*(f"Game {label(n, g)}: {describe(was, g)}" for n, was, g in changed),
+            *(_removed_text(g) for g in removed)]
+
+
 def commit_message(old, new):
     """The message for replacing old with new (both parsed games.json)."""
     if old["season"] != new["season"]:
         return f"Switch to the {new['season']} season"
-
-    before = {g["id"]: g for g in old["games"]}
-    changed = [(n, before.get(g["id"]), g)
-               for n, g in enumerate(new["games"], 1)
-               if before.get(g["id"]) != g]
-    ids = {g["id"] for g in new["games"]}
-    removed = [g for g in old["games"] if g["id"] not in ids]
-
-    # Results matter more than schedule changes, so they get the headline.
-    results = [c for c in changed if "edm_score" in c[2]]
-    named = results or changed
-    if not named:
-        head = "Update the schedule"
-    elif len(named) == 1:
-        n, was, g = named[0]
-        head = f"Game {label(n, g)}: {headline(was, g)}"
-    else:
-        head = "Update " if results else "Update the schedule for "
-        if len(named) > MAX_NAMED:
-            head += f"{len(named)} games"
-        else:
-            head += "games " + ", ".join(label(n, g) for n, _, g in named)
-
-    if len(changed) == 1 and not removed:
-        body = [describe(*changed[0][1:])]
-    else:
-        body = [f"Game {label(n, g)}: {describe(was, g)}"
-                for n, was, g in changed]
-        body += [f"Removed from the schedule: {g['date']} "
-                 f"{'vs' if g['home'] else '@'} {g['oppon']}." for g in removed]
-    return "\n\n".join([head, *body])
+    changed = _changed_games(old, new)
+    return "\n\n".join([_head(changed), *_body(changed, _removed_games(old, new))])
 
 
 def main(argv=None):

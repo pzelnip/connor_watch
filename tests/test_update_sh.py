@@ -94,6 +94,15 @@ def write_script(path, text):
     os.chmod(path, 0o755)
 
 
+def post_text(line):
+    """The text of one logged post, checked to be a {"text": ...} object."""
+    data = json.loads(line)
+    if not (isinstance(data, dict) and list(data) == ["text"]
+            and isinstance(data["text"], str)):
+        raise AssertionError(f"post isn't {{'text': str}}: {line}")
+    return data["text"]
+
+
 class Repo:
     """One scenario's origin, clone and fake tools."""
 
@@ -149,6 +158,13 @@ class Repo:
         with open(self.path(".update.lock", "pid"), "w") as f:
             f.write(f"{pid} {started}\n")
 
+    def posts(self):
+        """The texts of the posts the fake curl has logged."""
+        if not os.path.exists(self.curl_log):
+            return []
+        with open(self.curl_log) as f:
+            return [post_text(line) for line in f.read().splitlines()]
+
     def run(self, env=None, times=1):
         """Run update.sh `times` times, as (exit codes, output, posts): the
         posts made in these runs, each parsed and checked to be a
@@ -168,16 +184,7 @@ class Repo:
                                   text=True, timeout=60)
             codes.append(proc.returncode)
             output += proc.stdout
-        posts = []
-        if os.path.exists(self.curl_log):
-            with open(self.curl_log) as f:
-                for line in f.read().splitlines():
-                    data = json.loads(line)
-                    if not (isinstance(data, dict) and list(data) == ["text"]
-                            and isinstance(data["text"], str)):
-                        raise AssertionError(f"post isn't {{'text': str}}: {line}")
-                    posts.append(data["text"])
-        return codes, output, posts
+        return codes, output, self.posts()
 
 
 def dead_pid(test):

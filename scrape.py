@@ -49,6 +49,7 @@ import time
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 PLAYER_ID = 8478402  # Connor McDavid
 TEAM = "EDM"
@@ -122,6 +123,16 @@ class BoxscoreUnavailable(Exception):
     """A game's box score couldn't be fetched or decoded."""
 
 
+def _find_him(box):
+    """His entry in a box score, or None."""
+    for team in box["playerByGameStats"].values():
+        for group in team.values():
+            for p in group:
+                if p.get("playerId") == PLAYER_ID:
+                    return p
+    return None
+
+
 def fetch_boxscore_stats(game_id):
     """His line from a game's box score, in game-log field names, or None if
     the box score loaded and he isn't in it (didn't dress).
@@ -137,30 +148,111 @@ def fetch_boxscore_stats(game_id):
         box = fetch_json(BOXSCORE_URL.format(game_id=game_id))
     except (OSError, *TRANSIENT_HTTP, json.JSONDecodeError) as e:
         raise BoxscoreUnavailable(str(e) or type(e).__name__) from e
-    for team in box["playerByGameStats"].values():
-        for group in team.values():
-            for p in group:
-                if p.get("playerId") == PLAYER_ID:
-                    return {
-                        "goals": p["goals"],
-                        "assists": p["assists"],
-                        "shots": p["sog"],
-                        "plusMinus": p["plusMinus"],
-                        "toi": p["toi"],
-                    }
-    return None
+    p = _find_him(box)
+    if p is None:
+        return None
+    return {
+        "goals": p["goals"],
+        "assists": p["assists"],
+        "shots": p["sog"],
+        "plusMinus": p["plusMinus"],
+        "toi": p["toi"],
+    }
+
+
+def _recorded_as_missed(g):
+    """Whether g is a completed game he missed (not tentative, and with an
+    int id)."""
+    return ("edm_score" in g and g.get("played") is False
+            and not g.get("tentative") and _is_int(g.get("id")))
 
 
 def known_missed(old, old_problem):
-    """Ids of the games the old file records as completed games he missed
-    (not tentative, and with an int id). Empty unless the old file is usable
-    for comparison, in the same sense check_games uses: no old_problem and
-    at least MIN_GAMES games."""
-    if old_problem is not None or len(old) < MIN_GAMES:
+    """Ids of the games the old file records as completed games he missed.
+    Empty unless the old file is usable for comparison, in the same sense
+    check_games uses (see _why_unusable)."""
+    if _why_unusable(old, old_problem) is not None:
         return set()
-    return {g["id"] for g in old
-            if "edm_score" in g and g.get("played") is False
-            and not g.get("tentative") and _is_int(g.get("id"))}
+    return {g["id"] for g in old if _recorded_as_missed(g)}
+
+
+def _regular_season(schedule):
+    return sorted((g for g in schedule if g["gameType"] == 2),
+                  key=lambda g: g["startTimeUTC"])
+
+
+def _by_game_id(game_log):
+    return {g["gameId"]: g for g in game_log}
+
+
+def _missing_from_log(g, now, boxscore, known_missed):
+    """What to record for a final game that's missing from his game log, as
+    (stats, final, note): stats is his box-score line or None, final is
+    whether to write it as completed, and note is a (reason, error) to log
+    or None. See build_games for the rules."""
+    try:
+        s = boxscore(g["id"])
+    except BoxscoreUnavailable as e:
+        if g["id"] in known_missed:
+            # Logged only: the game is final, not upcoming.
+            return None, True, ("box score unavailable, kept as missed", e)
+        return None, False, ("box score unavailable", e)
+    if s is None and now - datetime.fromisoformat(g["startTimeUTC"]) < LOG_LAG:
+        return None, False, ("log lag", None)
+    return s, True, None
+
+
+def _resolve(g, stats, now, boxscore, known_missed):
+    """(stats, final, note, from_boxscore) for one scheduled game; the first
+    three are as in _missing_from_log."""
+    s = stats.get(g["id"])
+    final = g["gameState"] in ("OFF", "FINAL")
+    if final and s is None:
+        s, final, note = _missing_from_log(g, now, boxscore, known_missed)
+        return s, final, note, s is not None
+    return s, final, None, False
+
+
+def _result(g, us, them):
+    """The score keys of a completed game."""
+    result = {"edm_score": us["score"], "opp_score": them["score"]}
+    period = (g.get("gameOutcome") or {}).get("lastPeriodType")
+    if period in ("OT", "SO"):
+        result["ot"] = period
+    return result
+
+
+def _stat_line(s):
+    """The stat keys of a game he played."""
+    line = {
+        "g": s["goals"],
+        "a": s["assists"],
+        "sog": s["shots"],
+        "+/-": s["plusMinus"],
+        "toi": s["toi"],
+    }
+    if "powerPlayPoints" in s:
+        line["ppp"] = s["powerPlayPoints"]
+    return line
+
+
+def _entry(g, s, final):
+    """The games.json entry for scheduled game g, with his stats s if any."""
+    home = g["homeTeam"]["abbrev"] == TEAM
+    us, them = (g["homeTeam"], g["awayTeam"]) if home else (g["awayTeam"], g["homeTeam"])
+    game = {
+        "id": g["id"],
+        "date": g["gameDate"],
+        "start": g["startTimeUTC"],
+        "oppon": them["abbrev"],
+        "home": home,
+        "played": s is not None,
+    }
+    if final:
+        game.update(_result(g, us, them))
+    if s:
+        game.update(_stat_line(s))
+    return game
 
 
 def build_games(schedule, game_log, now=None, boxscore=fetch_boxscore_stats,
@@ -186,64 +278,14 @@ def build_games(schedule, game_log, now=None, boxscore=fetch_boxscore_stats,
     missed.
     """
     now = now or datetime.now(UTC)
-    stats = {g["gameId"]: g for g in game_log}
-    tentative, pending = [], []
-    season = sorted((g for g in schedule if g["gameType"] == 2),
-                    key=lambda g: g["startTimeUTC"])
-
-    games = []
-    for g in season:
-        home = g["homeTeam"]["abbrev"] == TEAM
-        us, them = (g["homeTeam"], g["awayTeam"]) if home else (g["awayTeam"], g["homeTeam"])
-        s = stats.get(g["id"])
-        final = g["gameState"] in ("OFF", "FINAL")
-        from_boxscore = False
-        unavailable = kept_missed = None
-        if final and s is None:
-            try:
-                s = boxscore(g["id"])
-            except BoxscoreUnavailable as e:
-                if g["id"] in known_missed:
-                    kept_missed = e
-                else:
-                    unavailable = e
-            from_boxscore = s is not None
-        game = {
-            "id": g["id"],
-            "date": g["gameDate"],
-            "start": g["startTimeUTC"],
-            "oppon": them["abbrev"],
-            "home": home,
-            "played": s is not None,
-        }
-        if unavailable is not None:
-            final = False
-            pending.append((game, "box score unavailable", unavailable))
-        elif kept_missed is not None:
-            # Logged only: the game is final, not upcoming.
-            pending.append((game, "box score unavailable, kept as missed",
-                            kept_missed))
-        elif final and s is None:
-            start = datetime.fromisoformat(g["startTimeUTC"])
-            if now - start < LOG_LAG:
-                final = False
-                pending.append((game, "log lag", None))
-        if final:
-            game["edm_score"] = us["score"]
-            game["opp_score"] = them["score"]
-            period = (g.get("gameOutcome") or {}).get("lastPeriodType")
-            if period in ("OT", "SO"):
-                game["ot"] = period
-        if s:
-            game.update({
-                "g": s["goals"],
-                "a": s["assists"],
-                "sog": s["shots"],
-                "+/-": s["plusMinus"],
-                "toi": s["toi"],
-            })
-            if "powerPlayPoints" in s:
-                game["ppp"] = s["powerPlayPoints"]
+    stats = _by_game_id(game_log)
+    games, tentative, pending = [], [], []
+    for g in _regular_season(schedule):
+        s, final, note, from_boxscore = _resolve(g, stats, now, boxscore,
+                                                 known_missed)
+        game = _entry(g, s, final)
+        if note:
+            pending.append((game, *note))
         if from_boxscore:
             game["tentative"] = True
             tentative.append(game)
@@ -251,20 +293,32 @@ def build_games(schedule, game_log, now=None, boxscore=fetch_boxscore_stats,
     return games, tentative, pending
 
 
+def _load_json(path):
+    """The JSON in the file at path, as (data, problem). problem is None if
+    it loaded, otherwise why it didn't (and data is None)."""
+    try:
+        with open(path) as f:
+            return json.load(f), None
+    except FileNotFoundError:
+        return None, "it is missing"
+    except (OSError, ValueError) as e:
+        return None, f"it doesn't parse ({e})"
+
+
+def _is_list_of_objects(v):
+    return isinstance(v, list) and all(isinstance(g, dict) for g in v)
+
+
 def read_old(path):
     """The games in the existing file, as (games, problem). problem is None
     if the file is a {"games": [...]} object, otherwise a reason it can't be
     used (and games is []). check_games also treats a file with too few games
     as unusable."""
-    try:
-        with open(path) as f:
-            data = json.load(f)
-    except FileNotFoundError:
-        return [], "it is missing"
-    except (OSError, ValueError) as e:
-        return [], f"it doesn't parse ({e})"
+    data, problem = _load_json(path)
+    if problem is not None:
+        return [], problem
     games = data.get("games") if isinstance(data, dict) else None
-    if not isinstance(games, list) or not all(isinstance(g, dict) for g in games):
+    if not _is_list_of_objects(games):
         return [], 'it is not a {"games": [...]} object'
     return games, None
 
@@ -284,13 +338,9 @@ def read_season(path):
     None if the file has a valid season, otherwise a reason it doesn't (and
     season is None). The games aren't looked at: a file with a valid season
     but bad games still gives its season."""
-    try:
-        with open(path) as f:
-            data = json.load(f)
-    except FileNotFoundError:
-        return None, "it is missing"
-    except (OSError, ValueError) as e:
-        return None, f"it doesn't parse ({e})"
+    data, problem = _load_json(path)
+    if problem is not None:
+        return None, problem
     if not isinstance(data, dict):
         return None, "it is not an object"
     if "season" not in data:
@@ -313,19 +363,25 @@ def check_season(new, old):
     return [], [f"season changed: {old} -> {new}"]
 
 
+def _having(games, key):
+    """The games where key is set to something true."""
+    return [g for g in games if g.get(key)]
+
+
 def _summary(games):
     completed = [g for g in games if "edm_score" in g]
-    played = [g for g in completed if g.get("played")]
+    played = _having(games, "played")
+    played_completed = _having(completed, "played")
     return {
         "games": len(games),
         "completed": completed,
-        "played": len([g for g in games if g.get("played")]),
-        "points": sum(g.get("g", 0) + g.get("a", 0)
-                      for g in games if g.get("played")),
-        "tentative": len([g for g in games if g.get("tentative")]),
-        "missed": len(completed) - len(played),
-        "official": len([g for g in played if not g.get("tentative")]),
-        "played_completed": len(played),
+        "played": len(played),
+        "points": sum(g.get("g", 0) + g.get("a", 0) for g in played),
+        "tentative": len(_having(games, "tentative")),
+        "missed": len(completed) - len(played_completed),
+        "official": (len(played_completed)
+                     - len(_having(played_completed, "tentative"))),
+        "played_completed": len(played_completed),
     }
 
 
@@ -351,61 +407,166 @@ def _matches(pattern, v):
     return isinstance(v, str) and pattern.fullmatch(v) is not None
 
 
+# What each field must look like, as (key, check, what's wrong if it fails,
+# value to check if the key is missing). A missing required field is checked
+# as None, which every check rejects; a missing optional one as a valid value.
+_GAME_CHECKS = (
+    ("id", _is_int, "is not an int", None),
+    ("date", partial(_matches, _DATE), "is not YYYY-MM-DD", None),
+    ("start", partial(_matches, _START), "is not a UTC ISO 8601 time", None),
+    ("oppon", partial(_matches, _OPPON), "is not three capital letters", None),
+    ("home", lambda v: isinstance(v, bool), "is not a bool", None),
+    ("played", lambda v: isinstance(v, bool), "is not a bool", None),
+    ("tentative", lambda v: v is True, "is not true", True),
+)
+_SCORE_CHECKS = (
+    ("edm_score", _is_count, "is not a non-negative int", None),
+    ("opp_score", _is_count, "is not a non-negative int", None),
+    ("ot", lambda v: v in ("OT", "SO"), 'is not "OT" or "SO"', "OT"),
+)
+_STAT_CHECKS = (
+    ("g", _is_count, "is not a non-negative int", None),
+    ("a", _is_count, "is not a non-negative int", None),
+    ("sog", _is_count, "is not a non-negative int", None),
+    ("+/-", _is_int, "is not an int", None),
+    ("toi", partial(_matches, _TOI), "is not M:SS or MM:SS", "0:00"),
+    ("ppp", _is_count, "is not a non-negative int", 0),
+)
+# The keys a game mustn't have, and why, by whether it's (completed, played).
+# A game he played can have stats before it's completed: build_games writes
+# that for a game in his log that the schedule doesn't show as final yet.
+_STRAY_KEYS = {
+    (False, False): (_SCORE_KEYS[1:] + _STAT_KEYS, "is set on an upcoming game"),
+    (False, True): (_SCORE_KEYS[1:], "is set on an upcoming game"),
+    (True, False): (_STAT_KEYS, "is set on a game he didn't play"),
+    (True, True): ((), ""),
+}
+
+
+def _bad_values(g, completed, played):
+    """(key, why) for each field of g that isn't shaped as expected."""
+    checks = _GAME_CHECKS
+    if completed:
+        checks += _SCORE_CHECKS
+    if played:
+        checks += _STAT_CHECKS
+    return [(key, why) for key, ok, why, if_missing in checks
+            if not ok(g.get(key, if_missing))]
+
+
+def _stray_keys(g, completed, played):
+    """(key, why) for each key g has that a game like it shouldn't."""
+    keys, why = _STRAY_KEYS[completed, played]
+    return [(key, why) for key in keys if key in g]
+
+
 def validate_games(games):
     """Reasons the games' API-sourced fields aren't shaped as expected, one
     per bad field (the first MAX_INVALID, then a count of the rest). Bad
     upstream data is rejected rather than fixed, since the page puts these
     values into its markup."""
     reasons = []
-
-    def bad(i, g, key, why):
-        reasons.append(f"invalid {key} in game {i + 1} (id {g.get('id')!r}): "
-                       f"{g.get(key)!r} {why}")
-
     for i, g in enumerate(games):
-        if not _is_int(g.get("id")):
-            bad(i, g, "id", "is not an int")
-        if not _matches(_DATE, g.get("date")):
-            bad(i, g, "date", "is not YYYY-MM-DD")
-        if not _matches(_START, g.get("start")):
-            bad(i, g, "start", "is not a UTC ISO 8601 time")
-        if not _matches(_OPPON, g.get("oppon")):
-            bad(i, g, "oppon", "is not three capital letters")
-        for key in ("home", "played"):
-            if not isinstance(g.get(key), bool):
-                bad(i, g, key, "is not a bool")
-        if "tentative" in g and g["tentative"] is not True:
-            bad(i, g, "tentative", "is not true")
-        if "edm_score" in g:
-            for key in ("edm_score", "opp_score"):
-                if not _is_count(g.get(key)):
-                    bad(i, g, key, "is not a non-negative int")
-            if "ot" in g and g["ot"] not in ("OT", "SO"):
-                bad(i, g, "ot", 'is not "OT" or "SO"')
-        if g.get("played") is True:
-            for key in ("g", "a", "sog"):
-                if not _is_count(g.get(key)):
-                    bad(i, g, key, "is not a non-negative int")
-            if not _is_int(g.get("+/-")):
-                bad(i, g, "+/-", "is not an int")
-            if "toi" in g and not _matches(_TOI, g["toi"]):
-                bad(i, g, "toi", "is not M:SS or MM:SS")
-            if "ppp" in g and not _is_count(g["ppp"]):
-                bad(i, g, "ppp", "is not a non-negative int")
-        if "edm_score" not in g:
-            for key in _SCORE_KEYS[1:] + _STAT_KEYS:
-                if key in g and not (g.get("played") is True
-                                     and key in _STAT_KEYS):
-                    bad(i, g, key, "is set on an upcoming game")
-        elif g.get("played") is not True:
-            for key in _STAT_KEYS:
-                if key in g:
-                    bad(i, g, key, "is set on a game he didn't play")
+        kind = "edm_score" in g, g.get("played") is True
+        for key, why in _bad_values(g, *kind) + _stray_keys(g, *kind):
+            reasons.append(f"invalid {key} in game {i + 1} (id {g.get('id')!r}): "
+                           f"{g.get(key)!r} {why}")
 
     if len(reasons) > MAX_INVALID:
         reasons = reasons[:MAX_INVALID] + [
             f"and {len(reasons) - MAX_INVALID} more invalid field(s)"]
     return reasons
+
+
+def _missing_id_reasons(ids):
+    missing = [i for i, game_id in enumerate(ids) if game_id is None]
+    if not missing:
+        return []
+    return [f"missing id: {len(missing)} game(s), first is game {missing[0] + 1}"]
+
+
+def _duplicate_id_reasons(ids):
+    seen, dupes = set(), set()
+    for game_id in ids:
+        if game_id is not None and game_id in seen:
+            dupes.add(game_id)
+        seen.add(game_id)
+    if not dupes:
+        return []
+    return [f"duplicate id: {', '.join(map(str, sorted(dupes)))}"]
+
+
+def _always_refused(new):
+    """Reasons to refuse the new games even with --force."""
+    reasons = []
+    if len(new) < HARD_MIN_GAMES:
+        reasons.append(f"too few games: {len(new)} (fewer than "
+                       f"HARD_MIN_GAMES = {HARD_MIN_GAMES})")
+    ids = [g.get("id") for g in new]
+    return (reasons + _missing_id_reasons(ids) + _duplicate_id_reasons(ids)
+            + validate_games(new))
+
+
+def _why_unusable(old, old_problem):
+    """Why the old file can't be compared with: old_problem if it has one,
+    or that it has too few games. None if it's usable."""
+    if old_problem is None and len(old) < MIN_GAMES:
+        return f"it has {len(old)} games (fewer than MIN_GAMES = {MIN_GAMES})"
+    return old_problem
+
+
+def _unusable_reasons(new, problem):
+    reasons = [f"old file unusable: {problem}"]
+    if len(new) < MIN_GAMES:
+        reasons.append(f"old file unusable and too few games: {len(new)} "
+                       f"(fewer than MIN_GAMES = {MIN_GAMES})")
+    return reasons
+
+
+def _drop_reasons(what, key, n, o):
+    """A reason if the count under key is lower in summary n than in o."""
+    if n[key] < o[key]:
+        return [f"{what}: {n[key]}, was {o[key]}"]
+    return []
+
+
+def _lost_game_reasons(n, o):
+    new_completed = {g.get("id") for g in n["completed"]}
+    lost = [g for g in o["completed"] if g["id"] not in new_completed]
+    if not lost:
+        return []
+    return [(f"completed game missing: {len(lost)} game(s) completed in "
+             "the old file are missing or not completed now, first is "
+             f"{lost[0]['date']} vs {lost[0].get('oppon')} (id {lost[0]['id']})")]
+
+
+def _matching_reasons(old, n, o):
+    """Reasons from matching the old file's games to the new ones by id."""
+    old_ids_missing = sum(1 for g in old if g.get("id") is None)
+    if old_ids_missing:
+        return [(f"old file has no ids: {old_ids_missing} of {len(old)} games have "
+                 "none, so games can't be matched; check the new file by hand")]
+    return _lost_game_reasons(n, o)
+
+
+def _tentative_reasons(n, o):
+    reasons = []
+    if n["played_completed"] and not n["official"]:
+        reasons.append(
+            f"no official games: all {n['played_completed']} completed games "
+            "he played are tentative (none came from the game log)")
+    if n["tentative"] > MAX_TENTATIVE or n["tentative"] > o["tentative"] + 1:
+        reasons.append(
+            f"too many tentative games: {n['tentative']}, was {o['tentative']} "
+            f"(at most {MAX_TENTATIVE}, and at most 1 more than before)")
+    return reasons
+
+
+def _missed_reasons(n, o):
+    if n["missed"] > o["missed"] + 1:
+        return [(f"too many new missed games: {n['missed']}, was {o['missed']} "
+                 "(at most 1 more than before)")]
+    return []
 
 
 def check_games(new, old, old_problem=None):
@@ -416,70 +577,19 @@ def check_games(new, old, old_problem=None):
     old is the old file's games and old_problem why it can't be used (from
     read_old). An unusable old file is compared as an empty season.
     """
-    always, overridable = [], []
-
-    if len(new) < HARD_MIN_GAMES:
-        always.append(f"too few games: {len(new)} (fewer than "
-                      f"HARD_MIN_GAMES = {HARD_MIN_GAMES})")
-    ids = [g.get("id") for g in new]
-    missing = [i for i, game_id in enumerate(ids) if game_id is None]
-    if missing:
-        always.append(f"missing id: {len(missing)} game(s), first is game "
-                      f"{missing[0] + 1}")
-    seen, dupes = set(), set()
-    for game_id in ids:
-        if game_id is not None:
-            if game_id in seen:
-                dupes.add(game_id)
-            seen.add(game_id)
-    if dupes:
-        always.append(f"duplicate id: {', '.join(map(str, sorted(dupes)))}")
-    always.extend(validate_games(new))
-
-    if old_problem is None and len(old) < MIN_GAMES:
-        old_problem = (f"it has {len(old)} games (fewer than "
-                       f"MIN_GAMES = {MIN_GAMES})")
-    if old_problem is not None:
+    always, overridable = _always_refused(new), []
+    problem = _why_unusable(old, old_problem)
+    if problem is not None:
         old = []
-        overridable.append(f"old file unusable: {old_problem}")
-        if len(new) < MIN_GAMES:
-            overridable.append(f"old file unusable and too few games: {len(new)} "
-                               f"(fewer than MIN_GAMES = {MIN_GAMES})")
+        overridable = _unusable_reasons(new, problem)
 
     n, o = _summary(new), _summary(old)
-    if n["games"] < o["games"]:
-        overridable.append(f"fewer games: {n['games']}, was {o['games']}")
-
-    old_ids_missing = sum(1 for g in old if g.get("id") is None)
-    if old_ids_missing:
-        overridable.append(
-            f"old file has no ids: {old_ids_missing} of {len(old)} games have "
-            "none, so games can't be matched; check the new file by hand")
-    else:
-        new_completed = {g.get("id") for g in n["completed"]}
-        lost = [g for g in o["completed"] if g["id"] not in new_completed]
-        if lost:
-            overridable.append(
-                f"completed game missing: {len(lost)} game(s) completed in "
-                "the old file are missing or not completed now, first is "
-                f"{lost[0]['date']} vs {lost[0].get('oppon')} (id {lost[0]['id']})")
-
-    if n["played"] < o["played"]:
-        overridable.append(f"fewer played games: {n['played']}, was {o['played']}")
-    if n["points"] < o["points"]:
-        overridable.append(f"lower total points: {n['points']}, was {o['points']}")
-    if n["played_completed"] and not n["official"]:
-        overridable.append(
-            f"no official games: all {n['played_completed']} completed games "
-            "he played are tentative (none came from the game log)")
-    if n["tentative"] > MAX_TENTATIVE or n["tentative"] > o["tentative"] + 1:
-        overridable.append(
-            f"too many tentative games: {n['tentative']}, was {o['tentative']} "
-            f"(at most {MAX_TENTATIVE}, and at most 1 more than before)")
-    if n["missed"] > o["missed"] + 1:
-        overridable.append(
-            f"too many new missed games: {n['missed']}, was {o['missed']} "
-            "(at most 1 more than before)")
+    overridable += _drop_reasons("fewer games", "games", n, o)
+    overridable += _matching_reasons(old, n, o)
+    overridable += _drop_reasons("fewer played games", "played", n, o)
+    overridable += _drop_reasons("lower total points", "points", n, o)
+    overridable += _tentative_reasons(n, o)
+    overridable += _missed_reasons(n, o)
     return always, overridable
 
 
@@ -513,9 +623,7 @@ def write_games(games, path, season):
         os.close(fd)
 
 
-def main(argv=None):
-    """Fetch, check and write the games. Returns the exit status: 0 if the
-    file was written, 1 if the check refused the new games."""
+def _parse_args(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("--season",
                     help="the season to fetch, e.g. 20262027 (default: the "
@@ -528,16 +636,71 @@ def main(argv=None):
     if args.season is not None and not valid_season(args.season):
         ap.error(f"--season {args.season!r} is not YYYYYYYY with consecutive "
                  "years, e.g. 20262027")
+    return args
 
+
+def _pick_season(args, old_season, season_problem):
+    """The season to fetch: --season, else the old file's, else (with a
+    warning) FALLBACK_SEASON."""
+    if args.season is not None:
+        return args.season
+    if old_season is not None:
+        return old_season
+    print(f"can't read the season from {args.out}: {season_problem}; "
+          f"using {FALLBACK_SEASON}", file=sys.stderr)
+    return FALLBACK_SEASON
+
+
+def _print_refusal(always, overridable, path):
+    print(f"Refusing to write {path}; it is unchanged:", file=sys.stderr)
+    for reason in always:
+        print(f"  {reason} (refused even with --force)", file=sys.stderr)
+    for reason in overridable:
+        print(f"  {reason}", file=sys.stderr)
+    if overridable and not always:
+        print("Check the data, then rerun with --force to write it anyway.",
+              file=sys.stderr)
+
+
+def _print_totals(games, path):
+    summary = _summary(games)
+    done = summary["completed"]
+    # Not summary["points"], which counts games that aren't completed yet.
+    points = sum(g["g"] + g["a"] for g in done if g["played"])
+    print(f"Wrote {len(games)} games to {path}: {len(done)} completed "
+          f"({summary['played_completed']} played), {len(games) - len(done)} upcoming"
+          + (f"; {points} pts through {done[-1]['date']}" if done else ""))
+
+
+# What to log for each reason in build_games' pending list.
+_PENDING_NOTES = {
+    "log lag": "{game} is final but not in the game log yet; left as upcoming",
+    "box score unavailable":
+        "{game} is final but its box score couldn't be fetched ({error}); "
+        "left as upcoming",
+    "box score unavailable, kept as missed":
+        "{game}: box score couldn't be fetched ({error}); kept as missed, "
+        "as before",
+}
+
+
+def _print_report(games, tentative, pending, path):
+    _print_totals(games, path)
+    for g in tentative:
+        print(f"{g['date']} vs {g['oppon']} is not in the game log yet; "
+              "stats taken from the box score (tentative)")
+    for g, reason, error in pending:
+        print(_PENDING_NOTES[reason].format(
+            game=f"{g['date']} vs {g['oppon']}", error=error))
+
+
+def main(argv=None):
+    """Fetch, check and write the games. Returns the exit status: 0 if the
+    file was written, 1 if the check refused the new games."""
+    args = _parse_args(argv)
     old, old_problem = read_old(args.out)
     old_season, season_problem = read_season(args.out)
-    season = args.season
-    if season is None:
-        season = old_season
-        if season is None:
-            season = FALLBACK_SEASON
-            print(f"can't read the season from {args.out}: {season_problem}; "
-                  f"using {FALLBACK_SEASON}", file=sys.stderr)
+    season = _pick_season(args, old_season, season_problem)
 
     log = fetch_json(GAME_LOG_URL.format(pid=PLAYER_ID, season=season))["gameLog"]
     schedule = fetch_json(SCHEDULE_URL.format(team=TEAM, season=season))["games"]
@@ -549,38 +712,12 @@ def main(argv=None):
     always += season_always
     overridable += season_overridable
     if always or (overridable and not args.force):
-        print(f"Refusing to write {args.out}; it is unchanged:", file=sys.stderr)
-        for reason in always:
-            print(f"  {reason} (refused even with --force)", file=sys.stderr)
-        for reason in overridable:
-            print(f"  {reason}", file=sys.stderr)
-        if overridable and not always:
-            print("Check the data, then rerun with --force to write it anyway.",
-                  file=sys.stderr)
+        _print_refusal(always, overridable, args.out)
         return 1
     for reason in overridable:
         print(f"--force: skipped check: {reason}", file=sys.stderr)
     write_games(games, args.out, season)
-
-    done = [g for g in games if "edm_score" in g]
-    played = [g for g in done if g["played"]]
-    points = sum(g["g"] + g["a"] for g in played)
-    print(f"Wrote {len(games)} games to {args.out}: {len(done)} completed "
-          f"({len(played)} played), {len(games) - len(done)} upcoming"
-          + (f"; {points} pts through {done[-1]['date']}" if done else ""))
-    for g in tentative:
-        print(f"{g['date']} vs {g['oppon']} is not in the game log yet; "
-              "stats taken from the box score (tentative)")
-    for g, reason, error in pending:
-        if reason == "log lag":
-            print(f"{g['date']} vs {g['oppon']} is final but not in the game log yet; "
-                  "left as upcoming")
-        elif reason == "box score unavailable, kept as missed":
-            print(f"{g['date']} vs {g['oppon']}: box score couldn't be fetched "
-                  f"({error}); kept as missed, as before")
-        else:
-            print(f"{g['date']} vs {g['oppon']} is final but its box score "
-                  f"couldn't be fetched ({error}); left as upcoming")
+    _print_report(games, tentative, pending, args.out)
     return 0
 
 

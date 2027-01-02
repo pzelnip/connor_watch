@@ -47,31 +47,43 @@ LINES = [(1, 1), (0, 2), (2, 1), (1, 0), (0, 3), (1, 2)]
 NOW = datetime(2026, 12, 24, 18, 0, tzinfo=UTC)
 
 
+def make_result(n):
+    """Completed game n's score."""
+    won = n % 4 != 0
+    result = {"edm_score": 5 if won else 2, "opp_score": 4 if won else 3}
+    if n % 10 == 0:
+        result["ot"] = "OT"
+    return result
+
+
+def make_stats(n):
+    """His stats in game n, which he played."""
+    g, a = (0, 0) if n == POINTLESS else LINES[n % len(LINES)]
+    # The latest game's stats are still from the box score.
+    source = {"tentative": True} if n == COMPLETED else {"ppp": min(g + a, 1)}
+    return {"g": g, "a": a, "sog": 4, "+/-": 1, "toi": "22:10", **source}
+
+
+def make_game(n):
+    day = OPENER + timedelta(days=2 * (n - 1))
+    game = {
+        "id": 2026020000 + n,
+        "date": day.isoformat(),
+        "start": f"{day + timedelta(days=1)}T02:00:00Z",
+        "oppon": OPPONENTS[n % len(OPPONENTS)],
+        "home": n % 3 != 0,
+        "played": n <= COMPLETED and n != MISSED,
+    }
+    if n <= COMPLETED:
+        game |= make_result(n)
+    if game["played"]:
+        game |= make_stats(n)
+    return game
+
+
 def make_season():
     """A season in games.json's format (see scrape.py), 40 games in."""
-    games = []
-    for n in range(1, GAMES + 1):
-        day = OPENER + timedelta(days=2 * (n - 1))
-        game = {
-            "id": 2026020000 + n,
-            "date": day.isoformat(),
-            "start": f"{day + timedelta(days=1)}T02:00:00Z",
-            "oppon": OPPONENTS[n % len(OPPONENTS)],
-            "home": n % 3 != 0,
-            "played": n <= COMPLETED and n != MISSED,
-        }
-        if n <= COMPLETED:
-            won = n % 4 != 0
-            game |= {"edm_score": 5 if won else 2, "opp_score": 4 if won else 3}
-            if n % 10 == 0:
-                game["ot"] = "OT"
-        if game["played"]:
-            g, a = (0, 0) if n == POINTLESS else LINES[n % len(LINES)]
-            game |= {"g": g, "a": a, "sog": 4, "+/-": 1, "toi": "22:10"}
-            # The latest game's stats are still from the box score.
-            game |= {"tentative": True} if n == COMPLETED else {"ppp": min(g + a, 1)}
-        games.append(game)
-    return {"season": "20262027", "games": games}
+    return {"season": "20262027", "games": [make_game(n) for n in range(1, GAMES + 1)]}
 
 
 SEASON = make_season()

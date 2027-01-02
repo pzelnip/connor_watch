@@ -41,8 +41,12 @@ def js_round(x):
     return math.floor(x + 0.5)
 
 
+def _completed(games):
+    return [g for g in games if "edm_score" in g]
+
+
 def summarize(games):
-    completed = [g for g in games if "edm_score" in g]
+    completed = _completed(games)
     played = [g for g in completed if g.get("played")]
     gp = len(played)
     if not gp:

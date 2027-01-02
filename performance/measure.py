@@ -68,46 +68,72 @@ def visit(page, cdp, url):
     return {**page.evaluate(COLLECT), "bytes": sum(files.values()), "files": files}
 
 
-def main():
-    out = sys.argv[1]
-    url = sys.argv[2] if len(sys.argv) > 2 else "https://connor.watch/"
+def throttle(cdp):
+    cdp.send("Network.emulateNetworkConditions", {
+        "offline": False, "latency": 150,
+        "downloadThroughput": 1.6e6 / 8, "uploadThroughput": 750e3 / 8})
+    cdp.send("Emulation.setCPUThrottlingRate", {"rate": 4})
+
+
+def visit_twice(browser, profile, url):
+    """A first and a repeat visit in one fresh context, as (samples, build)."""
+    p = PROFILES[profile]
+    context = browser.new_context(viewport=p["viewport"], is_mobile=p["slow"],
+                                  device_scale_factor=2)
+    page = context.new_page()
+    cdp = context.new_cdp_session(page)
+    cdp.send("Network.enable")
+    if p["slow"]:
+        throttle(cdp)
+    page.add_init_script(OBSERVE)
+    runs = [{"profile": profile, "visit": kind, **visit(page, cdp, url)}
+            for kind in ("first", "repeat")]
+    build = page.locator("#version-sha").inner_text()
+    context.close()
+    return runs, build
+
+
+def measure(url):
+    """Every sample, with the site's build and the browser's version."""
     runs = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         version = browser.version
         for _ in range(RUNS):
-            for profile, p in PROFILES.items():
-                context = browser.new_context(viewport=p["viewport"], is_mobile=p["slow"],
-                                              device_scale_factor=2)
-                page = context.new_page()
-                cdp = context.new_cdp_session(page)
-                cdp.send("Network.enable")
-                if p["slow"]:
-                    cdp.send("Network.emulateNetworkConditions", {
-                        "offline": False, "latency": 150,
-                        "downloadThroughput": 1.6e6 / 8, "uploadThroughput": 750e3 / 8})
-                    cdp.send("Emulation.setCPUThrottlingRate", {"rate": 4})
-                page.add_init_script(OBSERVE)
-                for kind in ("first", "repeat"):
-                    runs.append({"profile": profile, "visit": kind, **visit(page, cdp, url)})
-                build = page.locator("#version-sha").inner_text()
-                context.close()
+            for profile in PROFILES:
+                samples, build = visit_twice(browser, profile, url)
+                runs += samples
         browser.close()
+    return runs, build, version
+
+
+def medians(rs):
+    """Like "ttfb 31 [29-35], ..., bytes 180000 [180000-180000] cls 0.001"."""
+    cells = []
+    for key in ("ttfb", "fcp", "lcp", "data_start", "data_end", "filled", "bytes"):
+        values = [r[key] for r in rs]
+        q = statistics.quantiles(values, n=4)
+        cells.append(f"{key} {statistics.median(values):.0f} [{q[0]:.0f}-{q[2]:.0f}]")
+    return f"{', '.join(cells)} cls {statistics.median(r['cls'] for r in rs):.3f}"
+
+
+def print_medians(runs):
+    for profile in PROFILES:
+        for kind in ("first", "repeat"):
+            rs = [r for r in runs if (r["profile"], r["visit"]) == (profile, kind)]
+            print(f"{profile}, {kind}: {medians(rs)}")
+
+
+def main():
+    out = sys.argv[1]
+    url = sys.argv[2] if len(sys.argv) > 2 else "https://connor.watch/"
+    runs, build, version = measure(url)
     result = {"url": url, "build": build, "measured": datetime.now(UTC).isoformat(timespec="seconds"),
               "chromium": version, "runs": runs}
     with open(out, "w", encoding="utf-8") as f:
         json.dump(result, f)
     print(f"{url} build {build}, {RUNS} runs each")
-    for profile in PROFILES:
-        for kind in ("first", "repeat"):
-            rs = [r for r in runs if (r["profile"], r["visit"]) == (profile, kind)]
-            cells = []
-            for key in ("ttfb", "fcp", "lcp", "data_start", "data_end", "filled", "bytes"):
-                values = [r[key] for r in rs]
-                q = statistics.quantiles(values, n=4)
-                cells.append(f"{key} {statistics.median(values):.0f} [{q[0]:.0f}-{q[2]:.0f}]")
-            print(f"{profile}, {kind}:", ", ".join(cells),
-                  f"cls {statistics.median(r['cls'] for r in rs):.3f}")
+    print_medians(runs)
 
 
 if __name__ == "__main__":

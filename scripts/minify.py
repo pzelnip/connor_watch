@@ -42,11 +42,15 @@ def esbuild(sources):
         return results
 
 
+def inline_blocks(page):
+    """The page's inline CSS and JavaScript, as {file name: source}."""
+    return {f"block{i}.{'css' if block[2] == 'style' else 'js'}": block[3]
+            for i, block in enumerate(BLOCK.finditer(page))}
+
+
 def minify(page, core, run=esbuild):
     """Return (page, core) minified. run is replaceable for the tests."""
-    sources = {"core.js": core}
-    for i, block in enumerate(BLOCK.finditer(page)):
-        sources[f"block{i}.{'css' if block[2] == 'style' else 'js'}"] = block[3]
+    sources = {"core.js": core, **inline_blocks(page)}
     if len(sources) == 1:
         raise ValueError("no inline <style> or <script> in the page")
     results = run(sources)
